@@ -1,16 +1,20 @@
-# Environment
+# Environment & secrets
 .env
+.env.*
+!.env.example
+
 venv/
 .venv/
 __pycache__/
 *.pyc
 *.pyo
 
-# Runtime outputs
+# Runtime outputs (may contain personal screenshots)
 logs/
 recordings/
 *.avi
 *.mp4
+custom_profiles.json
 
 # IDE / OS
 .vscode/
