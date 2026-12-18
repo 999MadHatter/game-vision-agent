@@ -1,7 +1,11 @@
-import gradio as gr
+from __future__ import annotations
+
 from datetime import datetime
-from config import MODEL, DRY_RUN, PROVIDER, WINDOW_TITLE_MATCH
-from profiles import list_profile_names, get_profile
+
+import gradio as gr
+
+from config import DRY_RUN, MODEL, PROVIDER, WINDOW_TITLE_MATCH
+from profiles import get_profile, list_profile_names
 from usage import tracker
 
 state = {
@@ -43,7 +47,7 @@ def add_thought(thought: str, observation: str = "", action: str = ""):
         state["last_observation"] = observation
     if action:
         state["last_action"] = action
-    state["steps"] += 1
+    state["steps"] = int(state.get("steps", 0)) + 1
 
 
 def create_dashboard(start_callback, stop_callback):
@@ -58,7 +62,9 @@ def create_dashboard(start_callback, stop_callback):
             status_box = gr.Textbox(label="Status", value="Idle", interactive=False)
             record_status = gr.Textbox(label="Recording", value="Off", interactive=False)
             steps_box = gr.Textbox(label="Steps", value="0", interactive=False)
-            usage_box = gr.Textbox(label="Usage (estimate)", value=tracker.summary(), interactive=False)
+            usage_box = gr.Textbox(
+                label="Usage (estimate)", value=tracker.summary(), interactive=False
+            )
 
         with gr.Row():
             profile_dd = gr.Dropdown(
@@ -96,6 +102,7 @@ def create_dashboard(start_callback, stop_callback):
             pause_btn = gr.Button("Pause / Resume")
             stop_btn = gr.Button("Stop", variant="stop")
             record_btn = gr.Button("Toggle Recording")
+            clear_btn = gr.Button("Clear Thoughts")
 
         thoughts = gr.Textbox(label="Live Thought Stream", lines=13, interactive=False)
 
@@ -104,8 +111,8 @@ def create_dashboard(start_callback, stop_callback):
             last_action = gr.Textbox(label="Last Action", lines=2, interactive=False)
 
         def update_instructions(new_instr):
-            state["instructions"] = new_instr
-            return new_instr
+            state["instructions"] = new_instr or ""
+            return state["instructions"]
 
         def apply_preset(name):
             if name and name in INSTRUCTION_PRESETS:
@@ -126,16 +133,26 @@ def create_dashboard(start_callback, stop_callback):
             state["debug_overlay"] = bool(val)
 
         def on_start():
+            if state.get("running"):
+                return (
+                    state.get("status", "Running"),
+                    "On" if state["recording"] else "Off",
+                    str(state.get("steps", 0)),
+                    tracker.summary(),
+                )
             state["running"] = True
             state["paused"] = False
             state["status"] = "Running"
             state["steps"] = 0
+            state["thoughts"] = []
+            state["last_observation"] = ""
+            state["last_action"] = ""
             start_callback()
             return "Running", "On" if state["recording"] else "Off", "0", tracker.summary()
 
         def on_pause():
-            if not state["running"]:
-                return state["status"]
+            if not state.get("running"):
+                return state.get("status", "Idle")
             state["paused"] = not state["paused"]
             state["status"] = "Paused" if state["paused"] else "Running"
             return state["status"]
@@ -151,16 +168,24 @@ def create_dashboard(start_callback, stop_callback):
             state["recording"] = not state["recording"]
             return "On" if state["recording"] else "Off"
 
+        def on_clear():
+            state["thoughts"] = []
+            state["last_observation"] = ""
+            state["last_action"] = ""
+            return "", "", ""
+
         def refresh():
-            thoughts_text = "\n\n".join(state["thoughts"]) if state["thoughts"] else "No thoughts yet..."
+            thoughts_text = (
+                "\n\n".join(state["thoughts"]) if state["thoughts"] else "No thoughts yet..."
+            )
             return (
-                state["status"],
-                "On" if state["recording"] else "Off",
-                str(state["steps"]),
+                state.get("status", "Idle"),
+                "On" if state.get("recording") else "Off",
+                str(state.get("steps", 0)),
                 tracker.summary(),
                 thoughts_text,
-                state["last_observation"],
-                state["last_action"],
+                state.get("last_observation", ""),
+                state.get("last_action", ""),
             )
 
         instructions.change(update_instructions, inputs=instructions, outputs=instructions)
@@ -169,12 +194,23 @@ def create_dashboard(start_callback, stop_callback):
         dry_run_toggle.change(toggle_dry_run, inputs=dry_run_toggle, outputs=None)
         overlay_toggle.change(toggle_overlay, inputs=overlay_toggle, outputs=None)
 
-        start_btn.click(on_start, outputs=[status_box, record_status, steps_box, usage_box])
+        start_btn.click(
+            on_start, outputs=[status_box, record_status, steps_box, usage_box]
+        )
         pause_btn.click(on_pause, outputs=status_box)
         stop_btn.click(on_stop, outputs=status_box)
         record_btn.click(on_record, outputs=record_status)
+        clear_btn.click(on_clear, outputs=[thoughts, observation, last_action])
 
-        outputs = [status_box, record_status, steps_box, usage_box, thoughts, observation, last_action]
+        outputs = [
+            status_box,
+            record_status,
+            steps_box,
+            usage_box,
+            thoughts,
+            observation,
+            last_action,
+        ]
         demo.load(refresh, None, outputs)
         gr.Timer(1.2).tick(refresh, None, outputs)
 

@@ -1,6 +1,8 @@
 """Track API usage estimates for awareness (not billing-accurate)."""
 
-from dataclasses import dataclass, field
+from __future__ import annotations
+
+from dataclasses import dataclass
 from datetime import datetime
 
 
@@ -12,7 +14,6 @@ class UsageTracker:
     last_call_at: str | None = None
     errors: int = 0
 
-    # Rough open-model vision estimate (image ~800–1500 tokens depending on size)
     TOKENS_PER_IMAGE = 1200
     TOKENS_PER_PROMPT_TEXT = 400
     TOKENS_PER_OUTPUT = 250
@@ -47,5 +48,4 @@ class UsageTracker:
         }
 
 
-# Global tracker used by the agent
 tracker = UsageTracker()

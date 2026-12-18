@@ -1,28 +1,31 @@
-import time
-import threading
+from __future__ import annotations
+
 import json
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
+
 from pynput import keyboard
 
-from capture import capture_screen, resize_for_model, image_to_base64, map_coords_to_screen
-from brain import ask_brain
 from actions import perform_action, release_all_keys
-from dashboard import create_dashboard, get_state, add_thought
-from recorder import SessionRecorder
-from overlay import draw_click_marker, draw_status_bar
-from usage import tracker
+from brain import ask_brain
+from capture import capture_screen, image_to_base64, map_coords_to_screen, resize_for_model
 from config import (
-    THINK_INTERVAL,
-    MAX_HISTORY,
+    ADAPTIVE_MODE,
     EMERGENCY_STOP_KEY,
+    FAST_INTERVAL,
+    MAX_HISTORY,
     MODEL,
     PROVIDER,
-    ADAPTIVE_MODE,
-    FAST_INTERVAL,
     SLOW_INTERVAL,
+    THINK_INTERVAL,
     WINDOW_TITLE_MATCH,
 )
+from dashboard import add_thought, create_dashboard, get_state
+from overlay import draw_click_marker, draw_status_bar
+from recorder import SessionRecorder
+from usage import tracker
 
 agent_thread = None
 stop_event = threading.Event()
@@ -30,11 +33,13 @@ recorder = SessionRecorder()
 history = []
 session_log = []
 current_inv_scale = 1.0
+_loop_lock = threading.Lock()
 
 
 def on_press(key):
     try:
-        if hasattr(key, "name") and key.name == EMERGENCY_STOP_KEY:
+        name = getattr(key, "name", None)
+        if name and str(name).lower() == EMERGENCY_STOP_KEY:
             print("\n[EMERGENCY STOP] Hotkey pressed")
             stop_agent()
     except Exception:
@@ -78,100 +83,122 @@ def agent_loop():
     state = get_state()
     print("[agent] Loop started (adaptive=%s)" % ADAPTIVE_MODE)
 
-    while not stop_event.is_set() and state["running"]:
-        if state["paused"]:
-            time.sleep(0.25)
-            continue
+    try:
+        while not stop_event.is_set() and state.get("running"):
+            if state.get("paused"):
+                time.sleep(0.25)
+                continue
 
-        step_interval = THINK_INTERVAL
+            step_interval = THINK_INTERVAL
 
-        try:
-            frame, region = capture_screen()
-            small, inv_scale = resize_for_model(frame)
-            current_inv_scale = inv_scale
-            img_b64 = image_to_base64(small)
+            try:
+                frame, region = capture_screen()
+                small, inv_scale = resize_for_model(frame)
+                current_inv_scale = inv_scale
+                img_b64 = image_to_base64(small)
 
-            profile_name = state.get("profile", "General")
-            instructions = state["instructions"]
-            result = ask_brain(img_b64, instructions, history, profile_name=profile_name)
-
-            observation = result.get("observation", "")
-            thought = result.get("thought", "")
-            action = result.get("action", {"type": "none"})
-            stability = result.get("scene_stability", "changing")
-            action_str = str(action)
-
-            add_thought(
-                f"[{stability}] {thought}\n→ Action: {action_str}",
-                observation=observation,
-                action=action_str,
-            )
-
-            history.append(f"[{stability}] Obs: {observation[:70]} | Action: {action.get('type')}")
-            history = history[-MAX_HISTORY:]
-
-            session_log.append({
-                "time": datetime.now().isoformat(),
-                "profile": profile_name,
-                "observation": observation,
-                "thought": thought,
-                "scene_stability": stability,
-                "action": action,
-                "region": {k: region.get(k) for k in ("left", "top", "width", "height", "title")},
-                "dry_run": state.get("dry_run", False),
-            })
-
-            record_frame = frame
-            if state.get("debug_overlay", True):
-                label = f"{action.get('type', 'none')}"
-                if action.get("type") in ("click", "move"):
-                    mx = int(action.get("x", 0) * inv_scale)
-                    my = int(action.get("y", 0) * inv_scale)
-                    record_frame = draw_click_marker(frame, mx, my, label=label)
-                title = (region or {}).get("title", "")[:30]
-                record_frame = draw_status_bar(
-                    record_frame,
-                    f"{title} | {profile_name} | {stability} | {label}",
+                profile_name = state.get("profile", "General")
+                instructions = state.get("instructions", "")
+                result = ask_brain(
+                    img_b64, instructions, history, profile_name=profile_name
                 )
 
-            if state["recording"]:
-                if not recorder.recording:
-                    recorder.start()
-                recorder.add_frame(record_frame)
-            else:
-                if recorder.recording:
-                    recorder.stop()
+                observation = result.get("observation", "")
+                thought = result.get("thought", "")
+                action = result.get("action", {"type": "none"})
+                if not isinstance(action, dict):
+                    action = {"type": "none"}
+                stability = result.get("scene_stability", "changing")
+                action_str = str(action)
 
-            if action.get("type") not in (None, "none"):
-                if state.get("dry_run", False):
-                    print(f"[dry-run] Would execute: {action}")
+                add_thought(
+                    f"[{stability}] {thought}\n→ Action: {action_str}",
+                    observation=observation,
+                    action=action_str,
+                )
+
+                history.append(
+                    f"[{stability}] Obs: {str(observation)[:70]} | Action: {action.get('type')}"
+                )
+                history = history[-MAX_HISTORY:]
+
+                session_log.append({
+                    "time": datetime.now().isoformat(),
+                    "profile": profile_name,
+                    "observation": observation,
+                    "thought": thought,
+                    "scene_stability": stability,
+                    "action": action,
+                    "region": {
+                        k: (region or {}).get(k)
+                        for k in ("left", "top", "width", "height", "title")
+                    },
+                    "dry_run": state.get("dry_run", False),
+                })
+
+                record_frame = frame
+                if state.get("debug_overlay", True):
+                    label = f"{action.get('type', 'none')}"
+                    if action.get("type") in ("click", "move"):
+                        try:
+                            mx = int(float(action.get("x", 0)) * inv_scale)
+                            my = int(float(action.get("y", 0)) * inv_scale)
+                            record_frame = draw_click_marker(frame, mx, my, label=label)
+                        except Exception:
+                            pass
+                    title = str((region or {}).get("title", ""))[:30]
+                    record_frame = draw_status_bar(
+                        record_frame,
+                        f"{title} | {profile_name} | {stability} | {label}",
+                    )
+
+                if state.get("recording"):
+                    if not recorder.recording:
+                        recorder.start()
+                    recorder.add_frame(record_frame)
                 else:
-                    def mapper(x, y):
-                        return map_coords_to_screen(x, y, current_inv_scale)
+                    if recorder.recording:
+                        recorder.stop()
 
-                    perform_action(action, inv_scale=current_inv_scale, map_coords_fn=mapper)
+                if action.get("type") not in (None, "none", ""):
+                    if state.get("dry_run", False):
+                        print(f"[dry-run] Would execute: {action}")
+                    else:
+                        def mapper(x, y):
+                            return map_coords_to_screen(x, y, current_inv_scale)
 
-            step_interval = interval_for_stability(stability)
+                        perform_action(
+                            action,
+                            inv_scale=current_inv_scale,
+                            map_coords_fn=mapper,
+                        )
 
-        except Exception as e:
-            add_thought(f"Error in agent loop: {e}")
-            time.sleep(1.0)
+                step_interval = interval_for_stability(str(stability))
 
-        time.sleep(step_interval)
+            except Exception as e:
+                add_thought(f"Error in agent loop: {e}")
+                time.sleep(1.0)
 
-    release_all_keys()
-    if recorder.recording:
-        recorder.stop()
-    save_session_log()
-    print("[agent] Loop stopped")
+            time.sleep(step_interval)
+    finally:
+        release_all_keys()
+        if recorder.recording:
+            recorder.stop()
+        save_session_log()
+        state["running"] = False
+        state["status"] = "Stopped"
+        print("[agent] Loop stopped")
 
 
 def start_agent():
     global agent_thread, stop_event, history, session_log
-    stop_event.clear()
-    history = []
-    session_log = []
-    if agent_thread is None or not agent_thread.is_alive():
+    with _loop_lock:
+        if agent_thread is not None and agent_thread.is_alive():
+            print("[agent] Already running")
+            return
+        stop_event.clear()
+        history = []
+        session_log = []
         agent_thread = threading.Thread(target=agent_loop, daemon=True)
         agent_thread.start()
 

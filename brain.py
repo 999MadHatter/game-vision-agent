@@ -1,6 +1,11 @@
-import requests
+from __future__ import annotations
+
 import json
+import re
 import time
+
+import requests
+
 from config import API_KEY, MODEL, BASE_URL, PROVIDER
 from profiles import get_profile, save_learned_profile
 from usage import tracker
@@ -51,6 +56,55 @@ Rules:
 """
 
 
+def _extract_json(content: str) -> dict:
+    """Parse model output into a dict; tolerate markdown fences and extra text."""
+    text = (content or "").strip()
+    if text.startswith("```json"):
+        text = text[7:]
+    elif text.startswith("```"):
+        text = text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    text = text.strip()
+
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+
+    # Find outermost JSON object
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        try:
+            return json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            pass
+
+    raise json.JSONDecodeError("No valid JSON object found", text, 0)
+
+
+def _normalize_result(result: dict) -> dict:
+    if not isinstance(result, dict):
+        result = {}
+
+    action = result.get("action", {"type": "none"})
+    if isinstance(action, str):
+        action = {"type": action.strip().lower() or "none"}
+    elif not isinstance(action, dict):
+        action = {"type": "none"}
+    result["action"] = action
+
+    result.setdefault("thought", "No thought provided")
+    result.setdefault("observation", "")
+    stability = str(result.get("scene_stability", "changing") or "changing").lower()
+    if stability not in ("stable", "changing", "combat"):
+        stability = "changing"
+    result["scene_stability"] = stability
+    result.setdefault("new_profile", None)
+    return result
+
+
 def ask_brain(
     image_b64: str,
     instructions: str,
@@ -58,13 +112,15 @@ def ask_brain(
     profile_name: str = "General",
 ) -> dict:
     if not API_KEY:
-        return {
+        return _normalize_result({
             "observation": "No API key set",
-            "thought": f"Set {'GEMINI_API_KEY' if PROVIDER == 'gemini' else 'OPENROUTER_API_KEY'} in .env",
+            "thought": (
+                f"Set {'GEMINI_API_KEY' if PROVIDER == 'gemini' else 'OPENROUTER_API_KEY'} in .env"
+            ),
             "scene_stability": "stable",
             "action": {"type": "none"},
             "new_profile": None,
-        }
+        })
 
     profile = get_profile(profile_name)
     extra = (profile.get("extra_prompt") or "").strip()
@@ -74,7 +130,9 @@ def ask_brain(
 
     history_text = ""
     if history:
-        history_text = "Recent history (oldest → newest):\n" + "\n".join(history[-8:]) + "\n\n"
+        history_text = (
+            "Recent history (oldest → newest):\n" + "\n".join(history[-8:]) + "\n\n"
+        )
 
     user_content = [
         {
@@ -105,6 +163,10 @@ def ask_brain(
         headers["HTTP-Referer"] = "https://github.com/999MadHatter/roblox-ai-agent"
         headers["X-Title"] = "Game Vision Agent"
 
+    # Avoid double slashes if BASE_URL ends with /
+    base = BASE_URL.rstrip("/")
+    url = f"{base}/chat/completions"
+
     payload = {
         "model": MODEL,
         "messages": messages,
@@ -112,32 +174,14 @@ def ask_brain(
         "temperature": 0.25,
     }
 
+    last_error = None
     for attempt in range(3):
         try:
-            response = requests.post(
-                f"{BASE_URL}/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=45,
-            )
+            response = requests.post(url, headers=headers, json=payload, timeout=45)
             response.raise_for_status()
             data = response.json()
-            content = data["choices"][0]["message"]["content"].strip()
-
-            if content.startswith("```json"):
-                content = content[7:]
-            elif content.startswith("```"):
-                content = content[3:]
-            if content.endswith("```"):
-                content = content[:-3]
-            content = content.strip()
-
-            result = json.loads(content)
-            result.setdefault("action", {"type": "none"})
-            result.setdefault("thought", "No thought provided")
-            result.setdefault("observation", "")
-            result.setdefault("scene_stability", "changing")
-            result.setdefault("new_profile", None)
+            content = data["choices"][0]["message"]["content"]
+            result = _normalize_result(_extract_json(content))
 
             np = result.get("new_profile")
             if isinstance(np, dict) and np.get("name"):
@@ -148,20 +192,24 @@ def ask_brain(
                     default_instructions=str(np.get("default_instructions", "")),
                 )
                 if ok:
-                    result["thought"] += f" | [Saved new profile: {np.get('name')}]"
+                    result["thought"] = (
+                        str(result.get("thought", ""))
+                        + f" | [Saved new profile: {np.get('name')}]"
+                    )
 
             tracker.record_success(had_image=True)
             return result
 
         except Exception as e:
+            last_error = e
             print(f"[brain] Attempt {attempt + 1} failed: {e}")
             tracker.record_error()
             time.sleep(1.2)
 
-    return {
+    return _normalize_result({
         "observation": "Model call failed after retries",
-        "thought": "Could not get a valid response from the vision model",
+        "thought": f"Could not get a valid response: {last_error}",
         "scene_stability": "stable",
         "action": {"type": "none"},
         "new_profile": None,
-    }
+    })
