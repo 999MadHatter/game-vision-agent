@@ -1,18 +1,30 @@
-# Roblox AI Agent
+# Game Vision Agent
 
-Hybrid computer-use agent for **your own** Roblox games.
+(Repo: `roblox-ai-agent` — started for Roblox, now a **general** screen+VLM game agent.)
 
-> Gemma ≠ Gemini. **Gemma** is Google’s open-weight model family (what we default to via OpenRouter). **Gemini** is Google’s closed cloud product (gemini.google.com + Gemini API). Same research lab, different products. You can optionally point this agent at the **Gemini API** (AI Studio key) — that is not the same as chatting on gemini.google.com.
+Vision-based computer-use agent for **games you are allowed to automate** (your own games, offline/single-player where permitted, test environments, etc.).
+
+Not limited to Roblox. Point it at any window title match: Roblox, Minecraft, a browser game, your own Unity build, etc.
 
 ---
 
-## Highlights
+## Important
 
-- **Real-time adaptability** — model reports `scene_stability` (`stable` / `changing` / `combat`); agent speeds up or slows down automatically
-- **Dynamic profiles** — brain can propose new game profiles; they save to `custom_profiles.json` and show up next run
-- **Providers**: OpenRouter (default, Gemma 4 31B) or Google Gemini API
-- Roblox window capture + correct click mapping
-- Dry-run, debug overlay, usage estimates, F8 emergency stop
+- Respect each game’s Terms of Service and anti-cheat rules.
+- Best used on **your own** experiences, private servers, or explicitly allowed tools.
+- Online competitive games often prohibit automation — don’t use this there.
+
+---
+
+## What it does
+
+- Captures a **target window** (or full monitor)
+- Sends frames to a vision model (Gemma via OpenRouter, or Gemini API)
+- Streams thoughts live in Gradio
+- Clicks / types / holds keys
+- **Adaptive speed** from `scene_stability` (stable / changing / combat)
+- **Learns new profiles** into `custom_profiles.json`
+- Dry-run, debug overlay, usage estimates, F8 stop
 
 ---
 
@@ -25,60 +37,51 @@ python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env
-# add OPENROUTER_API_KEY (or GEMINI_API_KEY + PROVIDER=gemini)
+# add API key; set WINDOW_TITLE_MATCH to your game window title fragment
 python main.py
 ```
 
-First test: enable **Dry-run**, pick profile **Adventure** or **Obby**, Start Agent.
-
----
-
-## Adaptive mode
-
-When `ADAPTIVE_MODE=true` (default):
-
-| scene_stability | Interval        | Use case                |
-|-----------------|-----------------|-------------------------|
-| combat          | FAST_INTERVAL   | fights, dodging         |
-| changing        | THINK_INTERVAL  | exploration, movement   |
-| stable          | SLOW_INTERVAL   | menus, standing still   |
-
-The model must re-read the **current** frame every step — enemies and objectives move.
-
----
-
-## Learned profiles
-
-If the game doesn’t fit General / Obby / Tycoon / Adventure / Combat, the model may return a `new_profile` object. That profile is saved to `custom_profiles.json` and merged into the dropdown on later runs.
-
----
-
-## Gemini API (optional)
+### Target any game window
 
 ```env
-PROVIDER=gemini
-GEMINI_API_KEY=your_ai_studio_key
-GEMINI_MODEL=gemini-2.0-flash
-```
-
-Key from [Google AI Studio](https://aistudio.google.com/apikey).  
-This uses the OpenAI-compatible Gemini endpoint — **not** the gemini.google.com chat UI.
-
----
-
-## Layout
-
-```
-main.py        adaptive loop
-brain.py       vision model + profile learning
-profiles.py    builtin + custom_profiles.json
-capture.py     window capture + coords
-actions.py     mouse/keyboard
-dashboard.py   Gradio UI
-overlay.py     debug markers
-usage.py       call/token estimates
+WINDOW_TITLE_MATCH=Roblox
+# or
+WINDOW_TITLE_MATCH=Minecraft
+# or several:
+WINDOW_TITLE_MATCH=Roblox,Minecraft,MyGame
+# or full screen:
+PREFER_GAME_WINDOW=false
 ```
 
 ---
 
-Built for experimentation on your own experiences.
+## Profiles
+
+| Profile     | Good for                          |
+|-------------|-----------------------------------|
+| General     | Anything                          |
+| Platformer  | Obbies, jump puzzles              |
+| Tycoon      | Collect / upgrade loops           |
+| Adventure   | Open world, RPG, islands          |
+| Combat      | Fighting                          |
+| Menu        | Shops, settings UI                |
+| Roblox      | Roblox-specific UI habits         |
+| *(learned)* | Auto-saved by the brain           |
+
+---
+
+## Gemma vs Gemini
+
+- **Gemma** = open models (default via OpenRouter)
+- **Gemini** = Google’s cloud API (optional `PROVIDER=gemini` + AI Studio key)
+- gemini.google.com chat ≠ API
+
+---
+
+## Why multi-game?
+
+ML systems should be tested across categories. Same loop works for platformers, tycoons, RPGs, and menus — only the window target + profile change.
+
+---
+
+Built for experimentation on experiences you’re allowed to automate.

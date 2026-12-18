@@ -5,22 +5,22 @@ from config import API_KEY, MODEL, BASE_URL, PROVIDER
 from profiles import get_profile, save_learned_profile
 from usage import tracker
 
-BASE_SYSTEM_PROMPT = """You are an AI agent that plays Roblox games by looking at screenshots and controlling mouse + keyboard.
+BASE_SYSTEM_PROMPT = """You are a vision-based game agent. You look at screenshots of a game (any game) and control mouse + keyboard.
 
 The game world is DYNAMIC. Enemy positions, NPCs, loot, and UI change between steps.
-Always re-evaluate what you see NOW. Do not assume things are still where they were.
+Always re-evaluate what you see NOW. Do not assume things are still where they were last step.
 
 You receive:
 1. High-level instructions from the human
-2. A screenshot of the current game view
-3. Recent history of your previous thoughts and actions
+2. A screenshot of the current view (game window or monitor)
+3. Recent history
 4. Optional game-profile guidance
 
-Respond with ONLY a valid JSON object in this exact format (no markdown, no extra text):
+Respond with ONLY a valid JSON object (no markdown):
 
 {
-  "observation": "What matters in THIS frame (positions, threats, UI)",
-  "thought": "Reasoning for the next action given the current frame",
+  "observation": "What matters in THIS frame",
+  "thought": "Reasoning for the next action",
   "scene_stability": "stable" | "changing" | "combat",
   "action": {
     "type": "click" | "move" | "key" | "key_down" | "key_up" | "hold_key" | "type" | "scroll" | "wait" | "none",
@@ -35,25 +35,18 @@ Respond with ONLY a valid JSON object in this exact format (no markdown, no extr
 }
 
 scene_stability:
-- "stable" = menus, standing still, little movement
-- "changing" = exploration, moving world, mild activity
-- "combat" = fighting, dodging, fast threats
+- stable = menus / idle
+- changing = exploration / mild activity
+- combat = fighting / fast threats
 
-new_profile (optional):
-If this game does not fit existing profiles and you have learned useful patterns,
-you MAY propose a new profile once in a while:
-{
-  "name": "ShortName",
-  "description": "One line",
-  "extra_prompt": "Guidance for future sessions of this game type",
-  "default_instructions": "Default user instruction for this profile"
-}
-Otherwise set "new_profile": null.
+new_profile: optional object to teach a NEW game type you discovered:
+{"name": "ShortName", "description": "...", "extra_prompt": "...", "default_instructions": "..."}
+or null.
 
-Action guide:
-- click / move: coordinates are in the screenshot (top-left is 0,0)
-- hold_key: best for walking (e.g. W for 0.6–1.5s)
-- Prefer short reactive actions when scene_stability is "combat" or "changing"
+Rules:
+- Coordinates are in the screenshot (0,0 = top-left)
+- Prefer hold_key for movement
+- Short reactive actions when combat/changing
 - Never invent UI that is not visible
 """
 
@@ -61,7 +54,7 @@ Action guide:
 def ask_brain(
     image_b64: str,
     instructions: str,
-    history: list[str] | None = None,
+    history: list | None = None,
     profile_name: str = "General",
 ) -> dict:
     if not API_KEY:
@@ -110,7 +103,7 @@ def ask_brain(
     }
     if PROVIDER == "openrouter":
         headers["HTTP-Referer"] = "https://github.com/999MadHatter/roblox-ai-agent"
-        headers["X-Title"] = "Roblox AI Agent"
+        headers["X-Title"] = "Game Vision Agent"
 
     payload = {
         "model": MODEL,
@@ -140,15 +133,12 @@ def ask_brain(
             content = content.strip()
 
             result = json.loads(content)
-
-            # Defaults
             result.setdefault("action", {"type": "none"})
             result.setdefault("thought", "No thought provided")
             result.setdefault("observation", "")
             result.setdefault("scene_stability", "changing")
             result.setdefault("new_profile", None)
 
-            # Persist learned profile if proposed
             np = result.get("new_profile")
             if isinstance(np, dict) and np.get("name"):
                 ok = save_learned_profile(
