@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import time
 
 import requests
@@ -72,7 +71,6 @@ def _extract_json(content: str) -> dict:
     except json.JSONDecodeError:
         pass
 
-    # Find outermost JSON object
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
@@ -160,10 +158,9 @@ def ask_brain(
         "Content-Type": "application/json",
     }
     if PROVIDER == "openrouter":
-        headers["HTTP-Referer"] = "https://github.com/999MadHatter/roblox-ai-agent"
+        headers["HTTP-Referer"] = "https://github.com/999MadHatter/game-vision-agent"
         headers["X-Title"] = "Game Vision Agent"
 
-    # Avoid double slashes if BASE_URL ends with /
     base = BASE_URL.rstrip("/")
     url = f"{base}/chat/completions"
 

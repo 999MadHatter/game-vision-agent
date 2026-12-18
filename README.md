@@ -13,7 +13,7 @@ Captures a window → asks a vision model what to do → streams its reasoning �
 
 No local GPU required. Works on an ordinary laptop.
 
-[Quick start](#-quick-start) · [What you can / cannot do](#-what-you-can-and-cannot-do) · [Examples](#-example-sessions) · [Smoke test](#-smoke-test) · [Config](#%EF%B8%8F-configuration-reference)
+[Quick start](#-quick-start) · [What you can / cannot do](#-what-you-can-and-cannot-do) · [Examples](#-example-sessions) · [Related work](#-related-work) · [Smoke test](#-smoke-test)
 
 </div>
 
@@ -46,12 +46,23 @@ This is a **research / learning tool**, not a productized bot service. Software 
                     (Gradio dashboard)
 ```
 
-1. **Eyes** — screenshot of a target window (or the whole monitor)  
-2. **Brain** — open or cloud vision-language model (Gemma via OpenRouter, or Gemini API)  
-3. **Hands** — structured actions: click, hold key, type, wait…  
-4. **You** — live instructions, pause, dry-run, record, F8 stop  
+Same family of idea as **computer-use / vision game agents**: see pixels, decide, act.  
+Built for **interactive desktop experiments** (your games, test builds), not as a Kaggle submission harness.
 
-Repo folder is still named `roblox-ai-agent` (where the project started). The agent is **not** limited to Roblox.
+---
+
+## Related work
+
+Honest positioning — similar goals, different constraints:
+
+| Project | What it is | How we differ |
+|---------|------------|----------------|
+| **[Kaggle Generalist Gaming Agent (GGA)](https://generalistgaming.org/)** | Competition: one offline agent plays many **hidden** real-time browser games on a fixed GPU notebook (no internet at eval) | We are **online + desktop**: remote VLM API, any window, human-in-the-loop dashboard. Not a GGA submission kit. |
+| **GGA research harnesses** (e.g. fast VLM actor + background coach) | Optimized for competition latency, offline weights, standardized `step()` API | We optimize for **debuggability**: live thoughts, dry-run, profiles, recording |
+| **[GamingAgent](https://github.com/lmgame-org/GamingAgent)** (computer-use track) | Research CUAs for specific games + eval harnesses | Same “screenshot → model → input” idea; we stay small, multi-game by window title, Gradio-first |
+| **General agents** (OpenChainsaw-style terminal agents, etc.) | Shell/tools/browser automation, not game-loop focused | We are **game-window + VLM action JSON** specialized, not a full personal agent OS |
+
+**Bottom line:** same *research direction* as GGA / computer-use game agents (pixels in, controls out). Different *product shape*: laptop-friendly, API-backed, human-supervised macro for games you control.
 
 ---
 
@@ -64,7 +75,7 @@ Repo folder is still named `roblox-ai-agent` (where the project started). The ag
 | Capture, Gradio UI, input | Your PC | Not needed |
 | Vision + reasoning | OpenRouter / Gemini API | Not needed |
 
-An **8 GB RAM laptop without a dedicated GPU** is enough for the local side. You need Python, a network connection, and an API key.
+An **8 GB RAM laptop without a dedicated GPU** is enough for the local side.
 
 ---
 
@@ -74,75 +85,57 @@ An **8 GB RAM laptop without a dedicated GPU** is enough for the local side. You
 
 | Goal | How |
 |------|-----|
-| Test AI on **your own** Roblox place (obby, tycoon, adventure clone) | `WINDOW_TITLE_MATCH=Roblox` + profile `Roblox` / `Adventure` |
-| Drive a **single-player / offline** game that allows automation | Match its window title; pick Platformer / Combat / etc. |
-| Navigate menus and click obvious UI | Profile `Menu`; dry-run first |
-| Watch the model “think” without touching input | **Dry-run ON** |
-| Record a session with click markers | Toggle Recording + debug overlay |
-| Speed up in fights, slow down on menus | `ADAPTIVE_MODE=true` (default) |
-| Let the model invent a new game profile | It can save to local `custom_profiles.json` |
-| Point at Minecraft, a browser game, your Unity build… | Change `WINDOW_TITLE_MATCH` |
+| Test AI on **your own** Roblox place | `WINDOW_TITLE_MATCH=Roblox` + profile |
+| Drive allowed offline / single-player games | Match window title; pick a profile |
+| Navigate menus and obvious UI | Profile `Menu`; dry-run first |
+| Watch reasoning with zero inputs | **Dry-run ON** |
+| Record sessions with click markers | Recording + debug overlay |
+| Adapt speed in combat vs menus | `ADAPTIVE_MODE=true` |
+| Learn a new game profile | Model may save `custom_profiles.json` |
 
 ### You *cannot* (or should not) expect
 
 | Expectation | Reality |
 |-------------|---------|
-| Perfect human-level play out of the box | It’s step-by-step vision + one action per cycle — great for testing, not a pro bot |
-| Pixel-perfect every time | Window moves, UI scales, and model mistakes happen — use overlay + dry-run |
-| Instant reaction like a local aim script | Each step waits on an API call (seconds, not milliseconds) |
-| To ignore game ToS / anti-cheat | Online competitive abuse can get accounts banned — don’t |
-| To use gemini.google.com chat as the brain | That’s a website. Use OpenRouter or a **Gemini API** key from AI Studio |
-| Local offline brain on 8 GB RAM | Default design is **remote** VLM; local big VLMs need more hardware |
-| Magic multi-step plans in one reply | Current loop = **one** structured action per think cycle |
+| Kaggle GGA leaderboard agent | Different stack (needs offline, competition harness) |
+| Pro-level real-time aim / frame-perfect play | ~1–3s per think step over API |
+| Pixel-perfect every click | Use overlay + dry-run; windows move |
+| gemini.google.com chat as the brain | Use OpenRouter or **Gemini API** (AI Studio) |
+| Big local VLM on 8 GB RAM | Default is **remote** model |
+| Ignoring ToS / anti-cheat | Don’t — bans are real |
 
 ---
 
 ## Example sessions
 
-### 1) Safe first run (recommended)
+### Safe first run
 
 ```text
-Goal:     See what the model notices — no clicks
-Setup:    DRY_RUN=true
-Profile:  General or Adventure
-Window:   Your game open and visible
-You do:   Start Agent → read the thought stream → Stop
+DRY_RUN=true
+Profile: General
+→ Start Agent → read thoughts → Stop
 ```
 
-**Good signs:** observations mention real UI on screen; actions look plausible; usage counter increases.
-
-### 2) Your Roblox obby (owned experience)
+### Owned Roblox obby
 
 ```text
 WINDOW_TITLE_MATCH=Roblox
-Profile:  Platformer
-Instructions: "Play the obby carefully. Move slowly, jump only when needed."
-Dry-run:  first ON, then OFF when you trust it
+Profile: Platformer
+Instructions: Play carefully; jump only when needed.
 ```
 
-### 3) Tycoon collect loop
+### Tycoon / adventure test places
 
 ```text
-Profile:  Tycoon
-Instructions: "Collect cash and claim buttons. Buy only cheap obvious upgrades."
+Profile: Tycoon or Adventure
+Re-check the screen every step — entities move.
 ```
 
-### 4) Adventure / Blox Fruits-style test place
-
-```text
-Profile:  Adventure
-Instructions: "Find the nearest NPC or quest marker and interact. Re-check the screen every step."
-```
-
-Adaptive mode should flip toward `combat` or `changing` when things get busy.
-
-### 5) Another game entirely
+### Another game
 
 ```env
 WINDOW_TITLE_MATCH=Minecraft
-# or
-WINDOW_TITLE_MATCH=MyGame,Unity
-# or full screen:
+# or full monitor:
 PREFER_GAME_WINDOW=false
 ```
 
@@ -150,94 +143,46 @@ PREFER_GAME_WINDOW=false
 
 ## Features
 
-- **Multi-game window capture** (title substring match, comma-separated)
-- **Live thought stream** in Gradio (observation → reasoning → action)
-- **Editable instructions** anytime + presets
-- **Game profiles**: General, Platformer, Tycoon, Adventure, Combat, Menu, Roblox + learned customs
-- **Adaptive timing** from `scene_stability` (`stable` / `changing` / `combat`)
-- **Dry-run** — brain only
-- **Debug overlay** on recordings (crosshair + status bar)
-- **Usage estimates** (calls / rough tokens)
-- **F8 emergency stop** + PyAutoGUI corner fail-safe
-- **Session JSON logs** + optional AVI recording
-- **Smoke test** — `python test_setup.py`
+- Multi-game window capture  
+- Live thought stream (Gradio)  
+- Profiles + learned customs  
+- Adaptive timing (`stable` / `changing` / `combat`)  
+- Dry-run, debug overlay, usage estimates  
+- F8 emergency stop + session logs/recordings  
+- `python test_setup.py` smoke test  
 
 ---
 
 ## Quick start
 
-### 1. Install
-
 ```bash
-git clone https://github.com/999MadHatter/roblox-ai-agent.git
-cd roblox-ai-agent
+git clone https://github.com/999MadHatter/game-vision-agent.git
+cd game-vision-agent
 
 python -m venv venv
-
-# Windows
-venv\Scripts\activate
-
-# macOS / Linux
-# source venv/bin/activate
+# Windows: venv\Scripts\activate
+# macOS/Linux: source venv/bin/activate
 
 pip install -r requirements.txt
-```
+copy .env.example .env   # then add your API key
 
-### 2. Configure (never commit secrets)
-
-```bash
-# Windows
-copy .env.example .env
-
-# macOS / Linux
-# cp .env.example .env
-```
-
-Minimum `.env`:
-
-```env
-PROVIDER=openrouter
-OPENROUTER_API_KEY=sk-or-v1-your-key-here
-MODEL=google/gemma-4-31b-it
-
-WINDOW_TITLE_MATCH=Roblox
-DRY_RUN=true
-ADAPTIVE_MODE=true
-```
-
-| Provider | Where to get a key |
-|----------|--------------------|
-| **OpenRouter** (default) | [openrouter.ai](https://openrouter.ai) — Gemma and many models |
-| **Gemini API** (optional) | [Google AI Studio](https://aistudio.google.com/apikey) — set `PROVIDER=gemini` |
-
-> **Gemma ≠ Gemini.** Gemma is the open-weight line (default here). Gemini is Google’s cloud API/product. The chat site gemini.google.com is **not** an API for this agent.
-
-### 3. Smoke test
-
-```bash
 python test_setup.py
-```
-
-| Result | Meaning |
-|--------|---------|
-| **FAIL = 0** | Safe to run the agent |
-| **WARN only** | Usually OK (game closed, key not set yet) |
-| **Any FAIL** | Fix before `python main.py` |
-
-Checks: Python, dependencies, project imports, `.env`, profiles, capture, safe actions, optional API ping.
-
-### 4. Run
-
-```bash
 python main.py
 ```
 
-1. Gradio opens in the browser  
-2. Open your game window  
-3. Pick a **profile**  
-4. Leave **Dry-run** on the first time  
-5. **Start Agent**  
-6. Emergency stop: **F8** (or slam the mouse into a screen corner)
+`.env` minimum:
+
+```env
+PROVIDER=openrouter
+OPENROUTER_API_KEY=sk-or-v1-...
+MODEL=google/gemma-4-31b-it
+WINDOW_TITLE_MATCH=Roblox
+DRY_RUN=true
+```
+
+Optional Gemini API: `PROVIDER=gemini` + `GEMINI_API_KEY` from [AI Studio](https://aistudio.google.com/apikey).
+
+**Gemma ≠ Gemini** — open weights vs cloud API; chat website ≠ API.
 
 ---
 
@@ -246,127 +191,52 @@ python main.py
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `PROVIDER` | `openrouter` | `openrouter` or `gemini` |
-| `OPENROUTER_API_KEY` | — | OpenRouter key |
-| `MODEL` | `google/gemma-4-31b-it` | OpenRouter model id |
-| `GEMINI_API_KEY` | — | AI Studio key if using Gemini |
-| `GEMINI_MODEL` | `gemini-2.0-flash` | Gemini model id |
-| `WINDOW_TITLE_MATCH` | `Roblox` | Comma-separated title substrings |
-| `PREFER_GAME_WINDOW` | `true` | `false` = full primary monitor |
-| `THINK_INTERVAL` | `2.5` | Default seconds between steps |
-| `FAST_INTERVAL` | `1.2` | Used when `scene_stability=combat` |
-| `SLOW_INTERVAL` | `3.0` | Used when `stable` |
-| `ADAPTIVE_MODE` | `true` | Auto-switch intervals |
-| `DRY_RUN` | `false` | No real mouse/keyboard if `true` |
-| `MAX_IMAGE_SIZE` | `1280` | Longest image side sent to the model |
-| `EMERGENCY_STOP_KEY` | `f8` | Global stop hotkey |
-
----
-
-## Profiles
-
-| Profile | Best for |
-|---------|----------|
-| **General** | Unknown / mixed games |
-| **Platformer** | Obbies, jump puzzles |
-| **Tycoon** | Collectors, upgrades |
-| **Adventure** | Open world, RPG, islands |
-| **Combat** | Fighting, dodging |
-| **Menu** | Shops, settings UI |
-| **Roblox** | Roblox-specific UI habits |
-| **Custom_*** | Learned locally → `custom_profiles.json` (gitignored) |
-
-Switch profiles in the dashboard anytime. Instructions update to that profile’s defaults (you can edit them after).
-
----
-
-## Adaptive mode
-
-Each step the model reports `scene_stability`:
-
-```text
-combat    → FAST_INTERVAL   (fights, threats)
-changing  → THINK_INTERVAL  (exploration)
-stable    → SLOW_INTERVAL   (menus, idle)
-```
-
-Turn off with `ADAPTIVE_MODE=false`.
+| `OPENROUTER_API_KEY` / `MODEL` | Gemma 4 31B | OpenRouter |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | — | Optional Gemini API |
+| `WINDOW_TITLE_MATCH` | `Roblox` | Title substrings (comma-separated) |
+| `PREFER_GAME_WINDOW` | `true` | `false` = primary monitor |
+| `THINK_INTERVAL` / `FAST_INTERVAL` / `SLOW_INTERVAL` | 2.5 / 1.2 / 3.0 | Adaptive pacing |
+| `ADAPTIVE_MODE` | `true` | Use scene_stability |
+| `DRY_RUN` | `false` | No real inputs if true |
+| `EMERGENCY_STOP_KEY` | `f8` | Global stop |
 
 ---
 
 ## Project layout
 
 ```text
-main.py           Agent loop, adaptive timing, logging
-test_setup.py     Smoke / health checks
-capture.py        Window or monitor capture + coordinate mapping
-brain.py          Vision API client + JSON parsing + profile learning
-actions.py        Mouse / keyboard (hold_key, safety releases)
-dashboard.py      Gradio UI
-profiles.py       Builtin + custom profiles
-overlay.py        Debug markers for recordings
-usage.py          Call / token estimates
-recorder.py       Session video
-config.py         Loads .env
-.env.example      Template (safe to commit)
-LICENSE           MIT
-SECURITY.md       Secrets & reporting
+main.py  test_setup.py  capture.py  brain.py  actions.py
+dashboard.py  profiles.py  overlay.py  usage.py  recorder.py  config.py
 ```
 
-Runtime outputs (local only, gitignored):
-
-```text
-logs/                 Session JSON
-recordings/           AVI captures
-custom_profiles.json  Learned profiles
-```
+Gitignored runtime: `logs/`, `recordings/`, `custom_profiles.json`, `.env`
 
 ---
 
 ## Troubleshooting
 
-| Problem | Try this |
-|---------|----------|
-| Smoke test import FAIL | Activate venv; `pip install -r requirements.txt` |
-| No game window found | Open the game; fix `WINDOW_TITLE_MATCH`; or `PREFER_GAME_WINDOW=false` |
-| API FAIL | Check key, `PROVIDER`, model id, billing / rate limits |
-| Clicks miss | Keep the window still; use debug overlay; verify dry-run off only when ready |
-| Model invents UI | Tighten instructions; prefer dry-run until observations look grounded |
-| Keys stuck | Stop agent / F8 — `release_all_keys` runs on stop |
-| Want slower cost burn | Raise `THINK_INTERVAL`; stay on `stable` scenes; use dry-run |
-
----
-
-## Security & going public
-
-- **Never commit** `.env` or API keys (`.gitignore` already excludes them).
-- Logs and recordings can contain **desktop screenshots** — keep them private.
-- If a key ever leaked in git history, **rotate it** at the provider immediately.
-- See [SECURITY.md](SECURITY.md).
-
-Maintainer checklist (if you open the repo):
-
-- [x] `.env` gitignored; `.env.example` only  
-- [x] `logs/`, `recordings/`, `custom_profiles.json` gitignored  
-- [x] MIT license + disclaimer  
-- [ ] Confirm no secrets in history  
-- [ ] Optional rename to `game-vision-agent`  
+| Problem | Try |
+|---------|-----|
+| Import FAIL | Activate venv; reinstall requirements |
+| No window | Open game; fix `WINDOW_TITLE_MATCH` |
+| API FAIL | Key, provider, model, quotas |
+| Bad clicks | Steady window; overlay; dry-run first |
+| Stuck keys | F8 / Stop (releases keys) |
 
 ---
 
 ## License
 
-[MIT](LICENSE) — free to use and modify; **no warranty**.
+[MIT](LICENSE) — no warranty. See [SECURITY.md](SECURITY.md) for secrets handling.
 
 ---
 
 <div align="center">
 
-**Verify → configure → dry-run → then go live.**
-
 ```bash
 python test_setup.py && python main.py
 ```
 
-Built for learning and testing on experiences you’re allowed to automate.
+**Verify → dry-run → then go live.**
 
 </div>

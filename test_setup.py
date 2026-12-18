@@ -11,7 +11,6 @@ Exit code 0 = all critical checks passed.
 from __future__ import annotations
 
 import importlib
-import os
 import sys
 from pathlib import Path
 
@@ -133,7 +132,10 @@ def check_capture():
 
         region = find_game_window()
         if region:
-            ok(f"Found window: {region.get('title', '?')} ({region['width']}x{region['height']})")
+            ok(
+                f"Found window: {region.get('title', '?')} "
+                f"({region['width']}x{region['height']})"
+            )
         else:
             warn("No matching game window found (will fall back to full monitor)")
 
@@ -157,7 +159,7 @@ def check_capture():
 def check_profiles():
     section("Profiles")
     try:
-        from profiles import list_profile_names, get_profile, all_profiles
+        from profiles import list_profile_names, get_profile
 
         names = list_profile_names()
         if not names:
@@ -179,7 +181,6 @@ def check_actions_dry():
     try:
         from actions import perform_action, release_all_keys
 
-        # none / wait should be safe
         perform_action({"type": "none"})
         perform_action({"type": "wait", "seconds": 0.05})
         release_all_keys()
@@ -199,14 +200,12 @@ def check_api_optional():
     try:
         import requests
 
-        # Lightweight non-vision ping: list-less chat with tiny prompt
-        # Some providers may reject; we only check HTTP reaches the host.
         headers = {
             "Authorization": f"Bearer {API_KEY}",
             "Content-Type": "application/json",
         }
         if PROVIDER == "openrouter":
-            headers["HTTP-Referer"] = "https://github.com/999MadHatter/roblox-ai-agent"
+            headers["HTTP-Referer"] = "https://github.com/999MadHatter/game-vision-agent"
             headers["X-Title"] = "Game Vision Agent Smoke Test"
 
         payload = {
@@ -215,8 +214,9 @@ def check_api_optional():
             "max_tokens": 8,
             "temperature": 0,
         }
+        base = BASE_URL.rstrip("/")
         r = requests.post(
-            f"{BASE_URL}/chat/completions",
+            f"{base}/chat/completions",
             headers=headers,
             json=payload,
             timeout=30,
