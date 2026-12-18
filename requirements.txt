@@ -1,0 +1,9 @@
+mss
+opencv-python
+numpy
+pyautogui
+pynput
+gradio
+python-dotenv
+requests
+pillow

@@ -1,2 +1,100 @@
-# roblox-ai-agent
-Local computer-use style AI agent for controlling your own Roblox games using vision + LLM. Includes live thought stream, pause/record, and instruction injection.
+# Roblox AI Agent
+
+A hybrid computer-use style AI agent designed to play **your own** Roblox games.
+
+It uses:
+- Local screen capture + mouse/keyboard control
+- A remote open-source Vision-Language Model as the brain
+- A live Gradio dashboard so you can see exactly what the AI is thinking
+
+### Features
+- Live thought stream
+- Pause / Resume
+- Session recording
+- Persistent high-level instructions you can change at any time
+- Safety controls
+
+> This is intended **only** for games you own / control, as per Roblox rules.
+
+---
+
+## Hardware Note
+This project is designed for laptops **without a strong GPU**.  
+The heavy vision + reasoning runs remotely so it stays usable on 8 GB RAM machines.
+
+---
+
+## Quick Start
+
+### 1. Clone the repo
+```bash
+git clone https://github.com/999MadHatter/roblox-ai-agent.git
+cd roblox-ai-agent
+```
+
+### 2. Create a virtual environment
+```bash
+python -m venv venv
+# Windows
+venv\Scripts\activate
+# macOS / Linux
+source venv/bin/activate
+```
+
+### 3. Install dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Set up your API key
+Copy the example env file:
+```bash
+copy .env.example .env          # Windows
+# or
+cp .env.example .env            # macOS / Linux
+```
+
+Edit `.env` and add your API key (OpenRouter is recommended for easy access to many open models).
+
+### 5. Run
+```bash
+python main.py
+```
+
+The Gradio dashboard will open in your browser.  
+Make sure Roblox is open and visible on your screen before starting the agent.
+
+---
+
+## Recommended Free / Cheap Providers
+- [OpenRouter](https://openrouter.ai) (easiest – many open models)
+- Together.ai
+- Fireworks.ai
+- Groq (if they have vision models available)
+
+You can change the model and base URL in `.env`.
+
+---
+
+## Project Structure
+```
+├── main.py           # Entry point + agent loop
+├── capture.py        # Screen capture
+├── actions.py        # Mouse & keyboard control
+├── brain.py          # Vision-Language Model interface
+├── dashboard.py      # Gradio control panel
+├── recorder.py       # Session recording
+├── config.py         # Settings
+└── .env.example
+```
+
+---
+
+## Safety
+- Always keep the pause button / emergency stop hotkey ready
+- Start with simple instructions
+- Test in a private server of your own game first
+
+---
+
+Built for experimentation on your own experiences.
