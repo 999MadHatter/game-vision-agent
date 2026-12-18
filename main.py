@@ -1,10 +1,13 @@
 import time
 import threading
+import json
+from datetime import datetime
+from pathlib import Path
 from pynput import keyboard
 
-from capture import capture_screen, resize_for_model, image_to_base64
+from capture import capture_screen, resize_for_model, image_to_base64, map_coords_to_screen
 from brain import ask_brain
-from actions import perform_action
+from actions import perform_action, release_all_keys
 from dashboard import create_dashboard, get_state, add_thought
 from recorder import SessionRecorder
 from config import THINK_INTERVAL, MAX_HISTORY, EMERGENCY_STOP_KEY
@@ -12,7 +15,9 @@ from config import THINK_INTERVAL, MAX_HISTORY, EMERGENCY_STOP_KEY
 agent_thread = None
 stop_event = threading.Event()
 recorder = SessionRecorder()
-history = []          # short-term memory of recent steps
+history = []
+session_log = []
+current_inv_scale = 1.0
 
 
 def on_press(key):
@@ -25,9 +30,22 @@ def on_press(key):
         pass
 
 
+def save_session_log():
+    """Write the current session thoughts/actions to a JSON file."""
+    if not session_log:
+        return
+    log_dir = Path("logs")
+    log_dir.mkdir(exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    path = log_dir / f"session_{timestamp}.json"
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(session_log, f, indent=2)
+    print(f"[log] Saved session → {path}")
+
+
 def agent_loop():
     """Main perception → thinking → action loop."""
-    global history
+    global history, session_log, current_inv_scale
     state = get_state()
     print("[agent] Loop started")
 
@@ -39,7 +57,8 @@ def agent_loop():
         try:
             # 1. Capture
             frame, region = capture_screen()
-            small = resize_for_model(frame)
+            small, inv_scale = resize_for_model(frame)
+            current_inv_scale = inv_scale
             img_b64 = image_to_base64(small)
 
             # 2. Recording
@@ -67,12 +86,21 @@ def agent_loop():
             history.append(step_summary)
             history = history[-MAX_HISTORY:]
 
-            # 4. Execute
+            # Full session log
+            session_log.append({
+                "time": datetime.now().isoformat(),
+                "observation": observation,
+                "thought": thought,
+                "action": action,
+                "region": region
+            })
+
+            # 4. Execute with correct coordinate mapping
             if action.get("type") not in (None, "none"):
-                # Important: if we captured a window, coordinates are relative to that window.
-                # For now we assume the model is given the cropped image and we click in screen space.
-                # (Window offset is already handled by the region we captured.)
-                perform_action(action)
+                def mapper(x, y):
+                    return map_coords_to_screen(x, y, current_inv_scale)
+
+                perform_action(action, inv_scale=current_inv_scale, map_coords_fn=mapper)
 
         except Exception as e:
             add_thought(f"Error in agent loop: {e}")
@@ -80,15 +108,19 @@ def agent_loop():
 
         time.sleep(THINK_INTERVAL)
 
+    # Cleanup
+    release_all_keys()
     if recorder.recording:
         recorder.stop()
+    save_session_log()
     print("[agent] Loop stopped")
 
 
 def start_agent():
-    global agent_thread, stop_event, history
+    global agent_thread, stop_event, history, session_log
     stop_event.clear()
     history = []
+    session_log = []
     if agent_thread is None or not agent_thread.is_alive():
         agent_thread = threading.Thread(target=agent_loop, daemon=True)
         agent_thread.start()
@@ -100,6 +132,7 @@ def stop_agent():
     state["running"] = False
     state["paused"] = False
     state["status"] = "Stopped"
+    release_all_keys()
 
 
 if __name__ == "__main__":
@@ -111,7 +144,6 @@ if __name__ == "__main__":
     print("Dashboard will open in your browser...")
     print()
 
-    # Start emergency stop listener
     listener = keyboard.Listener(on_press=on_press)
     listener.start()
 

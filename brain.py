@@ -7,7 +7,7 @@ SYSTEM_PROMPT = """You are an AI agent that plays Roblox games by looking at scr
 
 You receive:
 1. High-level instructions from the human
-2. A screenshot of the current game view
+2. A screenshot of the current game view (this may be just the Roblox window)
 3. Recent history of your previous thoughts and actions
 
 Your job is to make steady progress toward the instructions.
@@ -18,7 +18,7 @@ Respond with ONLY a valid JSON object in this exact format (no markdown, no extr
   "observation": "Brief description of what you see that matters right now",
   "thought": "Your reasoning: what the goal is, what the best next step is, and why",
   "action": {
-    "type": "click" | "move" | "key" | "key_down" | "key_up" | "type" | "scroll" | "wait" | "none",
+    "type": "click" | "move" | "key" | "key_down" | "key_up" | "hold_key" | "type" | "scroll" | "wait" | "none",
     "x": 0,
     "y": 0,
     "key": "",
@@ -28,13 +28,19 @@ Respond with ONLY a valid JSON object in this exact format (no markdown, no extr
   }
 }
 
+Action guide:
+- click / move: x and y are pixel coordinates in the screenshot you received (top-left is 0,0)
+- key: quick press (good for space, e, f, etc.)
+- hold_key: hold a key for `seconds` (best for walking: hold_key W for 0.8–1.5s)
+- key_down / key_up: for longer continuous movement if needed
+- wait: pause briefly when something is loading or you need to observe
+- none: do nothing this step
+
 Rules:
-- Coordinates (x, y) are absolute screen coordinates of the captured region.
-- Prefer simple reliable actions over complex ones.
-- If you need to hold a movement key (W/A/S/D), use key_down, then later key_up.
-- If nothing useful can be done yet, use type "wait" or "none".
+- Prefer hold_key for movement instead of many tiny key presses.
+- Keep actions simple and reliable.
 - Never invent UI elements that are not clearly visible.
-- Keep observations and thoughts concise but useful.
+- If stuck or unsure, use a short wait or none.
 """
 
 
@@ -106,7 +112,6 @@ def ask_brain(image_b64: str, instructions: str, history: list[str] = None) -> d
 
             result = json.loads(content)
 
-            # Ensure required keys exist
             if "action" not in result:
                 result["action"] = {"type": "none"}
             if "thought" not in result:

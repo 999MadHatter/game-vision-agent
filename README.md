@@ -12,12 +12,15 @@ A hybrid computer-use AI agent for **your own** Roblox games.
 
 ## Features
 
-- **Roblox window targeting** – automatically finds and captures the Roblox window when possible
+- **Roblox window targeting** – automatically finds and captures the Roblox window
+- **Correct coordinate mapping** – clicks land in the right place even when the window is offset or the image is resized
 - **Live thought stream** – see exactly what the AI is observing and planning
 - **Editable instructions** – change goals at any time while it runs
 - **Pause / Resume / Emergency Stop** (F8 by default)
-- **Session recording**
-- **Short-term memory** of recent steps
+- **Session recording** (video)
+- **Session logging** (JSON of every thought + action)
+- **Timed key holds** (`hold_key`) for natural movement
+- Short-term memory of recent steps
 - Retries + robust JSON parsing
 
 ---
@@ -39,7 +42,7 @@ copy .env.example .env
 python main.py
 ```
 
-Then open the Gradio page that appears, start Roblox, and click **Start Agent**.
+Then open the Gradio page, start Roblox, and click **Start Agent**.
 
 ---
 
@@ -63,27 +66,31 @@ Change it in `.env`.
 | Change instructions | Edit the text box anytime    |
 | Record session      | Toggle Recording button      |
 
+Logs are saved automatically to the `logs/` folder when the agent stops.
+
 ---
 
 ## Tips for best results
 
 1. Keep the Roblox window reasonably large and unobstructed.
-2. Start with simple instructions (“Walk forward”, “Open the inventory”, “Go to the nearest island”).
+2. Start with simple instructions (“Walk forward toward the glowing portal”, “Open the inventory”, “Talk to the NPC”).
 3. Use the thought stream to understand why it is making decisions.
-4. If it gets stuck, pause → update instructions → resume.
+4. Prefer giving it clear sub-goals rather than huge multi-step plans at once.
+5. If it gets stuck, pause → update instructions → resume.
 
 ---
 
 ## Project Structure
 
 ```
-main.py          # Agent loop + emergency stop
-capture.py       # Smart screen / Roblox window capture
+main.py          # Agent loop + emergency stop + logging
+capture.py       # Smart screen / Roblox window capture + coord mapping
 brain.py         # Vision model + prompt
-actions.py       # Mouse & keyboard execution
+actions.py       # Mouse & keyboard execution (incl. hold_key)
 dashboard.py     # Gradio control panel
 recorder.py      # Video recording
 config.py        # Settings
+logs/            # Auto-saved session JSON logs
 ```
 
 ---
