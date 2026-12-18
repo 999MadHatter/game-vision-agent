@@ -7,3 +7,4 @@ gradio
 python-dotenv
 requests
 pillow
+pygetwindow

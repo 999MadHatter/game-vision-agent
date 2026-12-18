@@ -1,23 +1,19 @@
 import pyautogui
 import time
-from pynput import keyboard
 
-# Safety: fail-safe (move mouse to corner to abort)
 pyautogui.FAILSAFE = True
-pyautogui.PAUSE = 0.05
+pyautogui.PAUSE = 0.04
 
 
 def click(x: int, y: int, button: str = "left"):
-    """Click at screen coordinates."""
     pyautogui.click(x, y, button=button)
 
 
-def move_to(x: int, y: int, duration: float = 0.2):
+def move_to(x: int, y: int, duration: float = 0.15):
     pyautogui.moveTo(x, y, duration=duration)
 
 
 def press_key(key: str):
-    """Press a single key (e.g. 'w', 'space', 'esc')."""
     pyautogui.press(key)
 
 
@@ -34,39 +30,65 @@ def type_text(text: str, interval: float = 0.03):
 
 
 def scroll(amount: int):
-    """Positive = up, negative = down."""
     pyautogui.scroll(amount)
 
 
 def perform_action(action: dict):
     """
-    Execute a structured action coming from the brain.
-    Expected format examples:
-    {"type": "click", "x": 500, "y": 300}
-    {"type": "key", "key": "w"}
-    {"type": "key_down", "key": "w"}
-    {"type": "key_up", "key": "w"}
-    {"type": "type", "text": "hello"}
-    {"type": "wait", "seconds": 1.0}
-    {"type": "scroll", "amount": -3}
+    Execute a structured action from the brain.
+    Supported types: click, move, key, key_down, key_up, type, scroll, wait, none
     """
-    action_type = action.get("type", "").lower()
+    if not action:
+        return
 
-    if action_type == "click":
-        click(int(action["x"]), int(action["y"]), action.get("button", "left"))
-    elif action_type == "move":
-        move_to(int(action["x"]), int(action["y"]), action.get("duration", 0.2))
-    elif action_type == "key":
-        press_key(action["key"])
-    elif action_type == "key_down":
-        key_down(action["key"])
-    elif action_type == "key_up":
-        key_up(action["key"])
-    elif action_type == "type":
-        type_text(action["text"])
-    elif action_type == "scroll":
-        scroll(int(action.get("amount", 0)))
-    elif action_type == "wait":
-        time.sleep(float(action.get("seconds", 0.5)))
-    else:
-        print(f"[actions] Unknown action type: {action_type}")
+    action_type = str(action.get("type", "none")).lower().strip()
+
+    try:
+        if action_type == "click":
+            x = int(action.get("x", 0))
+            y = int(action.get("y", 0))
+            button = action.get("button", "left")
+            click(x, y, button)
+
+        elif action_type == "move":
+            x = int(action.get("x", 0))
+            y = int(action.get("y", 0))
+            duration = float(action.get("duration", 0.15))
+            move_to(x, y, duration)
+
+        elif action_type == "key":
+            key = str(action.get("key", "")).lower()
+            if key:
+                press_key(key)
+
+        elif action_type == "key_down":
+            key = str(action.get("key", "")).lower()
+            if key:
+                key_down(key)
+
+        elif action_type == "key_up":
+            key = str(action.get("key", "")).lower()
+            if key:
+                key_up(key)
+
+        elif action_type == "type":
+            text = str(action.get("text", ""))
+            if text:
+                type_text(text)
+
+        elif action_type == "scroll":
+            amount = int(action.get("amount", 0))
+            scroll(amount)
+
+        elif action_type == "wait":
+            seconds = float(action.get("seconds", 0.5))
+            time.sleep(max(0.1, min(seconds, 5.0)))
+
+        elif action_type == "none":
+            pass
+
+        else:
+            print(f"[actions] Unknown action type: {action_type}")
+
+    except Exception as e:
+        print(f"[actions] Failed to execute {action_type}: {e}")

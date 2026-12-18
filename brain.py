@@ -1,69 +1,72 @@
 import requests
 import json
-import base64
+import time
 from config import OPENROUTER_API_KEY, MODEL, BASE_URL
 
+SYSTEM_PROMPT = """You are an AI agent that plays Roblox games by looking at screenshots and controlling mouse + keyboard.
 
-SYSTEM_PROMPT = """You are an AI agent controlling a Roblox game on the user's computer.
-You can see the current screenshot and must decide the next action.
+You receive:
+1. High-level instructions from the human
+2. A screenshot of the current game view
+3. Recent history of your previous thoughts and actions
 
-You will receive:
-- The current high-level instructions from the user
-- A screenshot of the game
-- Recent history (optional)
+Your job is to make steady progress toward the instructions.
 
-Respond ONLY with a valid JSON object in this exact format:
+Respond with ONLY a valid JSON object in this exact format (no markdown, no extra text):
+
 {
-  "thought": "Your step-by-step reasoning about what you see and what you should do",
-  "observation": "Short description of the important things visible on screen",
+  "observation": "Brief description of what you see that matters right now",
+  "thought": "Your reasoning: what the goal is, what the best next step is, and why",
   "action": {
-    "type": "click" | "key" | "key_down" | "key_up" | "type" | "scroll" | "wait" | "none",
-    "x": 123,          // only for click/move
-    "y": 456,
-    "key": "w",        // only for key actions
-    "text": "hello",   // only for type
-    "amount": -3,      // only for scroll
-    "seconds": 1.0     // only for wait
+    "type": "click" | "move" | "key" | "key_down" | "key_up" | "type" | "scroll" | "wait" | "none",
+    "x": 0,
+    "y": 0,
+    "key": "",
+    "text": "",
+    "amount": 0,
+    "seconds": 0.5
   }
 }
 
 Rules:
-- Always think carefully before acting.
-- Prefer simple, reliable actions.
-- If you are unsure, use type "none" or a short wait.
-- Coordinates are absolute screen coordinates.
-- Never invent UI elements that are not visible.
+- Coordinates (x, y) are absolute screen coordinates of the captured region.
+- Prefer simple reliable actions over complex ones.
+- If you need to hold a movement key (W/A/S/D), use key_down, then later key_up.
+- If nothing useful can be done yet, use type "wait" or "none".
+- Never invent UI elements that are not clearly visible.
+- Keep observations and thoughts concise but useful.
 """
 
 
 def ask_brain(image_b64: str, instructions: str, history: list[str] = None) -> dict:
-    """
-    Send screenshot + instructions to the vision model and return parsed response.
-    """
+    """Call the vision model and return a parsed action dict."""
     if not OPENROUTER_API_KEY:
         return {
-            "thought": "No API key configured. Please set OPENROUTER_API_KEY in .env",
-            "observation": "Cannot see the screen without a model.",
+            "observation": "No API key set",
+            "thought": "Please set OPENROUTER_API_KEY in your .env file",
             "action": {"type": "none"}
         }
 
+    history_text = ""
+    if history:
+        history_text = "Recent history (oldest to newest):\n" + "\n".join(history[-6:]) + "\n\n"
+
+    user_content = [
+        {
+            "type": "text",
+            "text": f"{history_text}Current instructions from the human:\n{instructions}\n\nLook at the screenshot and decide the single best next action."
+        },
+        {
+            "type": "image_url",
+            "image_url": {
+                "url": f"data:image/jpeg;base64,{image_b64}"
+            }
+        }
+    ]
+
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": [
-                {
-                    "type": "text",
-                    "text": f"Current instructions from user:\n{instructions}\n\nWhat should I do next?"
-                },
-                {
-                    "type": "image_url",
-                    "image_url": {
-                        "url": f"data:image/jpeg;base64,{image_b64}"
-                    }
-                }
-            ]
-        }
+        {"role": "user", "content": user_content}
     ]
 
     headers = {
@@ -76,37 +79,49 @@ def ask_brain(image_b64: str, instructions: str, history: list[str] = None) -> d
     payload = {
         "model": MODEL,
         "messages": messages,
-        "max_tokens": 800,
-        "temperature": 0.3
+        "max_tokens": 700,
+        "temperature": 0.25
     }
 
-    try:
-        response = requests.post(
-            f"{BASE_URL}/chat/completions",
-            headers=headers,
-            json=payload,
-            timeout=60
-        )
-        response.raise_for_status()
-        data = response.json()
-        content = data["choices"][0]["message"]["content"]
+    for attempt in range(3):
+        try:
+            response = requests.post(
+                f"{BASE_URL}/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=45
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data["choices"][0]["message"]["content"].strip()
 
-        # Try to extract JSON from the response
-        content = content.strip()
-        if content.startswith("```json"):
-            content = content[7:]
-        if content.startswith("```"):
-            content = content[3:]
-        if content.endswith("```"):
-            content = content[:-3]
-        content = content.strip()
+            # Clean common markdown wrappers
+            if content.startswith("```json"):
+                content = content[7:]
+            elif content.startswith("```"):
+                content = content[3:]
+            if content.endswith("```"):
+                content = content[:-3]
+            content = content.strip()
 
-        result = json.loads(content)
-        return result
+            result = json.loads(content)
 
-    except Exception as e:
-        return {
-            "thought": f"Error talking to the model: {str(e)}",
-            "observation": "Failed to get a response.",
-            "action": {"type": "none"}
-        }
+            # Ensure required keys exist
+            if "action" not in result:
+                result["action"] = {"type": "none"}
+            if "thought" not in result:
+                result["thought"] = "No thought provided"
+            if "observation" not in result:
+                result["observation"] = ""
+
+            return result
+
+        except Exception as e:
+            print(f"[brain] Attempt {attempt+1} failed: {e}")
+            time.sleep(1.2)
+
+    return {
+        "observation": "Model call failed after retries",
+        "thought": "Could not get a valid response from the vision model",
+        "action": {"type": "none"}
+    }
