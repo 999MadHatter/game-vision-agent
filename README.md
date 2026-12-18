@@ -12,16 +12,16 @@ A hybrid computer-use AI agent for **your own** Roblox games.
 
 ## Features
 
-- **Roblox window targeting** – automatically finds and captures the Roblox window
-- **Correct coordinate mapping** – clicks land in the right place even when the window is offset or the image is resized
-- **Live thought stream** – see exactly what the AI is observing and planning
-- **Editable instructions** – change goals at any time while it runs
-- **Pause / Resume / Emergency Stop** (F8 by default)
-- **Session recording** (video)
-- **Session logging** (JSON of every thought + action)
-- **Timed key holds** (`hold_key`) for natural movement
+- **Roblox window targeting** – finds and captures the Roblox window automatically
+- **Correct coordinate mapping** – clicks land correctly even with window offset / image resize
+- **Live thought stream** – see observations, reasoning, and actions in real time
+- **Editable instructions** + quick presets (Explore, Obby, Tycoon, etc.)
+- **Dry-run mode** – watch the AI think without it touching mouse/keyboard
+- **Pause / Resume / Emergency Stop** (F8)
+- **Session video recording**
+- **Session JSON logs** (every thought + action)
+- **Timed key holds** for natural movement
 - Short-term memory of recent steps
-- Retries + robust JSON parsing
 
 ---
 
@@ -37,21 +37,23 @@ venv\Scripts\activate          # Windows
 pip install -r requirements.txt
 
 copy .env.example .env
-# → put your OpenRouter API key in .env
+# → add your OpenRouter API key
 
 python main.py
 ```
 
-Then open the Gradio page, start Roblox, and click **Start Agent**.
+Open the Gradio page → start Roblox → click **Start Agent**.
+
+**Recommended first run:** enable **Dry-run** so you can watch the thought stream safely.
 
 ---
 
 ## Model
 
 Default: `google/gemma-4-31b-it`  
-Free (rate-limited) alternative: `google/gemma-4-31b-it:free`
+Free (rate-limited): `google/gemma-4-31b-it:free`
 
-Change it in `.env`.
+Set in `.env`.
 
 ---
 
@@ -62,35 +64,38 @@ Change it in `.env`.
 | Start               | Dashboard button             |
 | Pause / Resume      | Dashboard button             |
 | Stop                | Dashboard button             |
-| Emergency Stop      | Press **F8**                 |
-| Change instructions | Edit the text box anytime    |
-| Record session      | Toggle Recording button      |
+| Emergency Stop      | **F8**                       |
+| Change instructions | Edit text box or use preset  |
+| Dry-run             | Checkbox in dashboard        |
+| Record session      | Toggle Recording             |
 
-Logs are saved automatically to the `logs/` folder when the agent stops.
+Logs → `logs/` folder  
+Videos → `recordings/` folder
 
 ---
 
-## Tips for best results
+## Tips
 
-1. Keep the Roblox window reasonably large and unobstructed.
-2. Start with simple instructions (“Walk forward toward the glowing portal”, “Open the inventory”, “Talk to the NPC”).
-3. Use the thought stream to understand why it is making decisions.
-4. Prefer giving it clear sub-goals rather than huge multi-step plans at once.
-5. If it gets stuck, pause → update instructions → resume.
+1. First test with **Dry-run ON**.
+2. Keep the Roblox window large and visible.
+3. Give clear sub-goals instead of huge multi-step plans.
+4. Use the thought stream to debug mistakes.
+5. If stuck: Pause → change instructions → Resume.
 
 ---
 
 ## Project Structure
 
 ```
-main.py          # Agent loop + emergency stop + logging
-capture.py       # Smart screen / Roblox window capture + coord mapping
-brain.py         # Vision model + prompt
-actions.py       # Mouse & keyboard execution (incl. hold_key)
-dashboard.py     # Gradio control panel
+main.py          # Agent loop, emergency stop, logging
+capture.py       # Window capture + coordinate mapping
+brain.py         # Vision model interface + prompt
+actions.py       # Mouse / keyboard execution
+dashboard.py     # Gradio UI + presets + dry-run
 recorder.py      # Video recording
-config.py        # Settings
-logs/            # Auto-saved session JSON logs
+config.py        # Settings from .env
+logs/            # Session JSON logs
+recordings/      # Session videos
 ```
 
 ---

@@ -10,7 +10,7 @@ from brain import ask_brain
 from actions import perform_action, release_all_keys
 from dashboard import create_dashboard, get_state, add_thought
 from recorder import SessionRecorder
-from config import THINK_INTERVAL, MAX_HISTORY, EMERGENCY_STOP_KEY
+from config import THINK_INTERVAL, MAX_HISTORY, EMERGENCY_STOP_KEY, MODEL
 
 agent_thread = None
 stop_event = threading.Event()
@@ -31,20 +31,23 @@ def on_press(key):
 
 
 def save_session_log():
-    """Write the current session thoughts/actions to a JSON file."""
     if not session_log:
         return
     log_dir = Path("logs")
     log_dir.mkdir(exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     path = log_dir / f"session_{timestamp}.json"
+    payload = {
+        "model": MODEL,
+        "started": session_log[0]["time"] if session_log else None,
+        "steps": session_log,
+    }
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(session_log, f, indent=2)
+        json.dump(payload, f, indent=2)
     print(f"[log] Saved session → {path}")
 
 
 def agent_loop():
-    """Main perception → thinking → action loop."""
     global history, session_log, current_inv_scale
     state = get_state()
     print("[agent] Loop started")
@@ -77,30 +80,35 @@ def agent_loop():
             observation = result.get("observation", "")
             thought = result.get("thought", "")
             action = result.get("action", {"type": "none"})
+            action_str = str(action)
 
-            # Log to dashboard
-            add_thought(f"{thought}\n→ Action: {action}", observation)
+            add_thought(
+                f"{thought}\n→ Action: {action_str}",
+                observation=observation,
+                action=action_str,
+            )
 
-            # Update short history
             step_summary = f"Obs: {observation[:80]} | Thought: {thought[:100]} | Action: {action.get('type')}"
             history.append(step_summary)
             history = history[-MAX_HISTORY:]
 
-            # Full session log
             session_log.append({
                 "time": datetime.now().isoformat(),
                 "observation": observation,
                 "thought": thought,
                 "action": action,
-                "region": region
+                "region": region,
+                "dry_run": state.get("dry_run", False),
             })
 
-            # 4. Execute with correct coordinate mapping
+            # 4. Execute (skip real inputs in dry-run)
             if action.get("type") not in (None, "none"):
-                def mapper(x, y):
-                    return map_coords_to_screen(x, y, current_inv_scale)
-
-                perform_action(action, inv_scale=current_inv_scale, map_coords_fn=mapper)
+                if state.get("dry_run", False):
+                    print(f"[dry-run] Would execute: {action}")
+                else:
+                    def mapper(x, y):
+                        return map_coords_to_screen(x, y, current_inv_scale)
+                    perform_action(action, inv_scale=current_inv_scale, map_coords_fn=mapper)
 
         except Exception as e:
             add_thought(f"Error in agent loop: {e}")
@@ -108,7 +116,6 @@ def agent_loop():
 
         time.sleep(THINK_INTERVAL)
 
-    # Cleanup
     release_all_keys()
     if recorder.recording:
         recorder.stop()
@@ -139,7 +146,8 @@ if __name__ == "__main__":
     print("=" * 50)
     print("Roblox AI Agent")
     print("=" * 50)
-    print(f"Emergency stop key: {EMERGENCY_STOP_KEY.upper()}")
+    print(f"Model:          {MODEL}")
+    print(f"Emergency stop: {EMERGENCY_STOP_KEY.upper()}")
     print("Make sure Roblox is open and visible.")
     print("Dashboard will open in your browser...")
     print()

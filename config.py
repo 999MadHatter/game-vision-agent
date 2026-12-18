@@ -10,12 +10,13 @@ BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 
 # Agent behavior
 THINK_INTERVAL = float(os.getenv("THINK_INTERVAL", "2.5"))
-MAX_HISTORY = 6          # how many previous steps to keep in context
+MAX_HISTORY = int(os.getenv("MAX_HISTORY", "6"))
 
 # Capture settings
-CAPTURE_MONITOR = 1      # fallback if window not found
-MAX_IMAGE_SIZE = 1280    # longest side sent to the model
-PREFER_ROBLOX_WINDOW = True
+CAPTURE_MONITOR = int(os.getenv("CAPTURE_MONITOR", "1"))
+MAX_IMAGE_SIZE = int(os.getenv("MAX_IMAGE_SIZE", "1280"))
+PREFER_ROBLOX_WINDOW = os.getenv("PREFER_ROBLOX_WINDOW", "true").lower() in ("1", "true", "yes")
 
 # Safety
-EMERGENCY_STOP_KEY = "f8"
+EMERGENCY_STOP_KEY = os.getenv("EMERGENCY_STOP_KEY", "f8").lower()
+DRY_RUN = os.getenv("DRY_RUN", "false").lower() in ("1", "true", "yes")  # if true, never move mouse/keyboard
