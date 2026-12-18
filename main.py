@@ -21,6 +21,7 @@ from config import (
     ADAPTIVE_MODE,
     FAST_INTERVAL,
     SLOW_INTERVAL,
+    WINDOW_TITLE_MATCH,
 )
 
 agent_thread = None
@@ -61,6 +62,7 @@ def save_session_log():
     payload = {
         "provider": PROVIDER,
         "model": MODEL,
+        "window_match": WINDOW_TITLE_MATCH,
         "usage": tracker.as_dict(),
         "started": session_log[0]["time"] if session_log else None,
         "steps": session_log,
@@ -105,11 +107,7 @@ def agent_loop():
                 action=action_str,
             )
 
-            step_summary = (
-                f"[{stability}] Obs: {observation[:70]} | "
-                f"Action: {action.get('type')}"
-            )
-            history.append(step_summary)
+            history.append(f"[{stability}] Obs: {observation[:70]} | Action: {action.get('type')}")
             history = history[-MAX_HISTORY:]
 
             session_log.append({
@@ -119,11 +117,10 @@ def agent_loop():
                 "thought": thought,
                 "scene_stability": stability,
                 "action": action,
-                "region": region,
+                "region": {k: region.get(k) for k in ("left", "top", "width", "height", "title")},
                 "dry_run": state.get("dry_run", False),
             })
 
-            # Overlay
             record_frame = frame
             if state.get("debug_overlay", True):
                 label = f"{action.get('type', 'none')}"
@@ -131,9 +128,10 @@ def agent_loop():
                     mx = int(action.get("x", 0) * inv_scale)
                     my = int(action.get("y", 0) * inv_scale)
                     record_frame = draw_click_marker(frame, mx, my, label=label)
+                title = (region or {}).get("title", "")[:30]
                 record_frame = draw_status_bar(
                     record_frame,
-                    f"{profile_name} | {stability} | {label} | steps={state.get('steps', 0)}",
+                    f"{title} | {profile_name} | {stability} | {label}",
                 )
 
             if state["recording"]:
@@ -189,10 +187,11 @@ def stop_agent():
 
 if __name__ == "__main__":
     print("=" * 50)
-    print("Roblox AI Agent")
+    print("Game Vision Agent")
     print("=" * 50)
     print(f"Provider:       {PROVIDER}")
     print(f"Model:          {MODEL}")
+    print(f"Window match:   {WINDOW_TITLE_MATCH}")
     print(f"Adaptive mode:  {ADAPTIVE_MODE}")
     print(f"Emergency stop: {EMERGENCY_STOP_KEY.upper()}")
     print("Dashboard opening in browser...")

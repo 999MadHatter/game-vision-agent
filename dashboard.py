@@ -1,6 +1,6 @@
 import gradio as gr
 from datetime import datetime
-from config import MODEL, DRY_RUN
+from config import MODEL, DRY_RUN, PROVIDER, WINDOW_TITLE_MATCH
 from profiles import list_profile_names, get_profile
 from usage import tracker
 
@@ -20,13 +20,13 @@ state = {
 }
 
 INSTRUCTION_PRESETS = {
-    "Explore": "Explore the game carefully. Describe important UI elements, NPCs, and paths you see.",
-    "Walk Forward": "Hold W to walk forward carefully. Avoid falling and stop if you see a hazard or menu.",
-    "Open Inventory": "Find and open the inventory or backpack. Click the correct button if you see it.",
-    "Talk to NPC": "Find the nearest NPC or quest giver and interact with them (usually E or click).",
-    "Obby Safe": "Play the obby carefully. Move slowly, jump only when needed, and avoid falling.",
-    "Tycoon Collect": "Collect cash / claim buttons in the tycoon. Click collectors and buy upgrades if cheap and obvious.",
-    "Blox-style Farm": "Look for enemies or resources to farm. Attack safely and collect drops when possible.",
+    "Explore": "Explore carefully. Describe important UI, characters, and paths.",
+    "Walk Forward": "Hold W to move forward carefully. Stop for hazards or menus.",
+    "Open Inventory": "Find and open the inventory/backpack if visible.",
+    "Talk / Interact": "Find the nearest NPC or interact prompt and use it (often E or click).",
+    "Platformer Safe": "Move slowly, jump only when needed, avoid falling.",
+    "Collect / Claim": "Collect resources and click claim/collector buttons.",
+    "Combat Careful": "Fight carefully. Attack when safe, dodge when needed.",
 }
 
 
@@ -47,10 +47,11 @@ def add_thought(thought: str, observation: str = "", action: str = ""):
 
 
 def create_dashboard(start_callback, stop_callback):
-    with gr.Blocks(title="Roblox AI Agent", theme=gr.themes.Soft()) as demo:
+    with gr.Blocks(title="Game Vision Agent", theme=gr.themes.Soft()) as demo:
         gr.Markdown(
-            f"# Roblox AI Agent\n"
-            f"Model: `{MODEL}`  |  Emergency stop: **F8**"
+            f"# Game Vision Agent\n"
+            f"Provider: `{PROVIDER}` · Model: `{MODEL}` · "
+            f"Window match: `{WINDOW_TITLE_MATCH}` · Emergency: **F8**"
         )
 
         with gr.Row():
@@ -75,11 +76,11 @@ def create_dashboard(start_callback, stop_callback):
 
         with gr.Row():
             dry_run_toggle = gr.Checkbox(
-                label="Dry-run (observe only, no mouse/keyboard)",
+                label="Dry-run (observe only)",
                 value=state["dry_run"],
             )
             overlay_toggle = gr.Checkbox(
-                label="Debug overlay on recordings (click markers)",
+                label="Debug overlay on recordings",
                 value=state["debug_overlay"],
             )
 
