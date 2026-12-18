@@ -5,7 +5,7 @@ load_dotenv()
 
 # API
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-MODEL = os.getenv("MODEL", "qwen/qwen-2.5-vl-7b-instruct")
+MODEL = os.getenv("MODEL", "google/gemma-4-31b-it")
 BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 
 # Agent behavior

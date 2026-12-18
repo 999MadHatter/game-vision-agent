@@ -18,6 +18,13 @@ It uses:
 
 ---
 
+## Current Default Model
+**Google Gemma 4 31B** (`google/gemma-4-31b-it`)  
+Excellent vision + reasoning performance.  
+There is also a free tier version: `google/gemma-4-31b-it:free` (rate limited).
+
+---
+
 ## Hardware Note
 This project is designed for laptops **without a strong GPU**.  
 The heavy vision + reasoning runs remotely so it stays usable on 8 GB RAM machines.
@@ -54,7 +61,12 @@ copy .env.example .env          # Windows
 cp .env.example .env            # macOS / Linux
 ```
 
-Edit `.env` and add your API key (OpenRouter is recommended for easy access to many open models).
+Edit `.env` and add your OpenRouter API key (get one free at https://openrouter.ai).
+
+You can also switch to the free model by setting:
+```
+MODEL=google/gemma-4-31b-it:free
+```
 
 ### 5. Run
 ```bash
@@ -66,13 +78,10 @@ Make sure Roblox is open and visible on your screen before starting the agent.
 
 ---
 
-## Recommended Free / Cheap Providers
-- [OpenRouter](https://openrouter.ai) (easiest – many open models)
-- Together.ai
-- Fireworks.ai
-- Groq (if they have vision models available)
-
-You can change the model and base URL in `.env`.
+## Recommended Models on OpenRouter
+- `google/gemma-4-31b-it` (default – strong)
+- `google/gemma-4-31b-it:free` (free but rate limited)
+- Other good vision models also work
 
 ---
 
