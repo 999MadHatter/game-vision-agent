@@ -10,6 +10,8 @@ from brain import ask_brain
 from actions import perform_action, release_all_keys
 from dashboard import create_dashboard, get_state, add_thought
 from recorder import SessionRecorder
+from overlay import draw_click_marker, draw_status_bar
+from usage import tracker
 from config import THINK_INTERVAL, MAX_HISTORY, EMERGENCY_STOP_KEY, MODEL
 
 agent_thread = None
@@ -21,7 +23,6 @@ current_inv_scale = 1.0
 
 
 def on_press(key):
-    """Global emergency stop."""
     try:
         if hasattr(key, "name") and key.name == EMERGENCY_STOP_KEY:
             print("\n[EMERGENCY STOP] Hotkey pressed")
@@ -39,12 +40,14 @@ def save_session_log():
     path = log_dir / f"session_{timestamp}.json"
     payload = {
         "model": MODEL,
+        "usage": tracker.as_dict(),
         "started": session_log[0]["time"] if session_log else None,
         "steps": session_log,
     }
     with open(path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
     print(f"[log] Saved session → {path}")
+    print(f"[usage] {tracker.summary()}")
 
 
 def agent_loop():
@@ -58,24 +61,14 @@ def agent_loop():
             continue
 
         try:
-            # 1. Capture
             frame, region = capture_screen()
             small, inv_scale = resize_for_model(frame)
             current_inv_scale = inv_scale
             img_b64 = image_to_base64(small)
 
-            # 2. Recording
-            if state["recording"]:
-                if not recorder.recording:
-                    recorder.start()
-                recorder.add_frame(frame)
-            else:
-                if recorder.recording:
-                    recorder.stop()
-
-            # 3. Ask brain
+            profile_name = state.get("profile", "General")
             instructions = state["instructions"]
-            result = ask_brain(img_b64, instructions, history)
+            result = ask_brain(img_b64, instructions, history, profile_name=profile_name)
 
             observation = result.get("observation", "")
             thought = result.get("thought", "")
@@ -88,12 +81,16 @@ def agent_loop():
                 action=action_str,
             )
 
-            step_summary = f"Obs: {observation[:80]} | Thought: {thought[:100]} | Action: {action.get('type')}"
+            step_summary = (
+                f"Obs: {observation[:80]} | Thought: {thought[:100]} | "
+                f"Action: {action.get('type')}"
+            )
             history.append(step_summary)
             history = history[-MAX_HISTORY:]
 
             session_log.append({
                 "time": datetime.now().isoformat(),
+                "profile": profile_name,
                 "observation": observation,
                 "thought": thought,
                 "action": action,
@@ -101,13 +98,36 @@ def agent_loop():
                 "dry_run": state.get("dry_run", False),
             })
 
-            # 4. Execute (skip real inputs in dry-run)
+            # Debug overlay for recordings
+            record_frame = frame
+            if state.get("debug_overlay", True):
+                label = f"{action.get('type', 'none')}"
+                if action.get("type") in ("click", "move"):
+                    # Map model-image coords back into the captured frame
+                    mx = int(action.get("x", 0) * inv_scale)
+                    my = int(action.get("y", 0) * inv_scale)
+                    record_frame = draw_click_marker(frame, mx, my, label=label)
+                record_frame = draw_status_bar(
+                    record_frame,
+                    f"{profile_name} | {label} | steps={state.get('steps', 0)}",
+                )
+
+            if state["recording"]:
+                if not recorder.recording:
+                    recorder.start()
+                recorder.add_frame(record_frame)
+            else:
+                if recorder.recording:
+                    recorder.stop()
+
+            # Execute
             if action.get("type") not in (None, "none"):
                 if state.get("dry_run", False):
                     print(f"[dry-run] Would execute: {action}")
                 else:
                     def mapper(x, y):
                         return map_coords_to_screen(x, y, current_inv_scale)
+
                     perform_action(action, inv_scale=current_inv_scale, map_coords_fn=mapper)
 
         except Exception as e:

@@ -2,13 +2,16 @@ import requests
 import json
 import time
 from config import OPENROUTER_API_KEY, MODEL, BASE_URL
+from profiles import get_profile
+from usage import tracker
 
-SYSTEM_PROMPT = """You are an AI agent that plays Roblox games by looking at screenshots and controlling mouse + keyboard.
+BASE_SYSTEM_PROMPT = """You are an AI agent that plays Roblox games by looking at screenshots and controlling mouse + keyboard.
 
 You receive:
 1. High-level instructions from the human
 2. A screenshot of the current game view (this may be just the Roblox window)
 3. Recent history of your previous thoughts and actions
+4. Optional game-profile guidance
 
 Your job is to make steady progress toward the instructions.
 
@@ -44,14 +47,25 @@ Rules:
 """
 
 
-def ask_brain(image_b64: str, instructions: str, history: list[str] = None) -> dict:
+def ask_brain(
+    image_b64: str,
+    instructions: str,
+    history: list[str] | None = None,
+    profile_name: str = "General",
+) -> dict:
     """Call the vision model and return a parsed action dict."""
     if not OPENROUTER_API_KEY:
         return {
             "observation": "No API key set",
             "thought": "Please set OPENROUTER_API_KEY in your .env file",
-            "action": {"type": "none"}
+            "action": {"type": "none"},
         }
+
+    profile = get_profile(profile_name)
+    extra = (profile.get("extra_prompt") or "").strip()
+    system_prompt = BASE_SYSTEM_PROMPT
+    if extra:
+        system_prompt += "\n\nGame profile guidance:\n" + extra
 
     history_text = ""
     if history:
@@ -60,33 +74,35 @@ def ask_brain(image_b64: str, instructions: str, history: list[str] = None) -> d
     user_content = [
         {
             "type": "text",
-            "text": f"{history_text}Current instructions from the human:\n{instructions}\n\nLook at the screenshot and decide the single best next action."
+            "text": (
+                f"{history_text}"
+                f"Current instructions from the human:\n{instructions}\n\n"
+                f"Look at the screenshot and decide the single best next action."
+            ),
         },
         {
             "type": "image_url",
-            "image_url": {
-                "url": f"data:image/jpeg;base64,{image_b64}"
-            }
-        }
+            "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+        },
     ]
 
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_content}
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_content},
     ]
 
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
         "HTTP-Referer": "https://github.com/999MadHatter/roblox-ai-agent",
-        "X-Title": "Roblox AI Agent"
+        "X-Title": "Roblox AI Agent",
     }
 
     payload = {
         "model": MODEL,
         "messages": messages,
         "max_tokens": 700,
-        "temperature": 0.25
+        "temperature": 0.25,
     }
 
     for attempt in range(3):
@@ -95,13 +111,12 @@ def ask_brain(image_b64: str, instructions: str, history: list[str] = None) -> d
                 f"{BASE_URL}/chat/completions",
                 headers=headers,
                 json=payload,
-                timeout=45
+                timeout=45,
             )
             response.raise_for_status()
             data = response.json()
             content = data["choices"][0]["message"]["content"].strip()
 
-            # Clean common markdown wrappers
             if content.startswith("```json"):
                 content = content[7:]
             elif content.startswith("```"):
@@ -119,14 +134,16 @@ def ask_brain(image_b64: str, instructions: str, history: list[str] = None) -> d
             if "observation" not in result:
                 result["observation"] = ""
 
+            tracker.record_success(had_image=True)
             return result
 
         except Exception as e:
-            print(f"[brain] Attempt {attempt+1} failed: {e}")
+            print(f"[brain] Attempt {attempt + 1} failed: {e}")
+            tracker.record_error()
             time.sleep(1.2)
 
     return {
         "observation": "Model call failed after retries",
         "thought": "Could not get a valid response from the vision model",
-        "action": {"type": "none"}
+        "action": {"type": "none"},
     }
