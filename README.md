@@ -1,26 +1,18 @@
 # Roblox AI Agent
 
-A hybrid computer-use AI agent for **your own** Roblox games.
+Hybrid computer-use agent for **your own** Roblox games.
 
-- Local screen capture + mouse/keyboard
-- Remote open-source Vision-Language Model (default: **Gemma 4 31B**)
-- Live Gradio dashboard with thought stream, profiles, dry-run, and debug overlay
-
-> Only use this on games you own / control.
+> Gemma ≠ Gemini. **Gemma** is Google’s open-weight model family (what we default to via OpenRouter). **Gemini** is Google’s closed cloud product (gemini.google.com + Gemini API). Same research lab, different products. You can optionally point this agent at the **Gemini API** (AI Studio key) — that is not the same as chatting on gemini.google.com.
 
 ---
 
-## Features
+## Highlights
 
-- **Roblox window targeting** + correct coordinate mapping
-- **Game profiles**: General, Obby, Tycoon, Adventure, Combat
-- **Live thought stream** + instruction presets
-- **Dry-run mode** (observe without moving mouse/keyboard)
-- **Debug overlay** on recordings (click crosshairs + status bar)
-- **Usage estimates** (API call count + rough token estimate)
-- Pause / Resume / **F8 emergency stop**
-- Session video recording + JSON logs
-- Timed key holds for natural movement
+- **Real-time adaptability** — model reports `scene_stability` (`stable` / `changing` / `combat`); agent speeds up or slows down automatically
+- **Dynamic profiles** — brain can propose new game profiles; they save to `custom_profiles.json` and show up next run
+- **Providers**: OpenRouter (default, Gemma 4 31B) or Google Gemini API
+- Roblox window capture + correct click mapping
+- Dry-run, debug overlay, usage estimates, F8 emergency stop
 
 ---
 
@@ -29,86 +21,62 @@ A hybrid computer-use AI agent for **your own** Roblox games.
 ```bash
 git clone https://github.com/999MadHatter/roblox-ai-agent.git
 cd roblox-ai-agent
-
 python -m venv venv
-venv\Scripts\activate          # Windows
-
+venv\Scripts\activate
 pip install -r requirements.txt
-
 copy .env.example .env
-# → add your OpenRouter API key
-
+# add OPENROUTER_API_KEY (or GEMINI_API_KEY + PROVIDER=gemini)
 python main.py
 ```
 
-Open the Gradio page → pick a **Game Profile** → enable **Dry-run** for the first test → Start Agent.
+First test: enable **Dry-run**, pick profile **Adventure** or **Obby**, Start Agent.
 
 ---
 
-## Game Profiles
+## Adaptive mode
 
-| Profile    | Best for                                      |
-|------------|-----------------------------------------------|
-| General    | Default / mixed                               |
-| Obby       | Obstacle courses, careful platforming         |
-| Tycoon     | Collectors, buy buttons, base building        |
-| Adventure  | Islands, NPCs, quests, Blox Fruits-style games |
-| Combat     | Fighting, dodging, staying alive              |
+When `ADAPTIVE_MODE=true` (default):
 
-Profiles add extra guidance to the model prompt and set sensible default instructions.
+| scene_stability | Interval        | Use case                |
+|-----------------|-----------------|-------------------------|
+| combat          | FAST_INTERVAL   | fights, dodging         |
+| changing        | THINK_INTERVAL  | exploration, movement   |
+| stable          | SLOW_INTERVAL   | menus, standing still   |
 
----
-
-## Model
-
-Default: `google/gemma-4-31b-it`  
-Free (rate-limited): `google/gemma-4-31b-it:free`
-
-Set in `.env`.
+The model must re-read the **current** frame every step — enemies and objectives move.
 
 ---
 
-## Controls
+## Learned profiles
 
-| Action              | How                          |
-|---------------------|------------------------------|
-| Start / Pause / Stop| Dashboard buttons            |
-| Emergency Stop      | **F8**                       |
-| Profile             | Dropdown                     |
-| Instructions        | Text box or presets         |
-| Dry-run             | Checkbox                     |
-| Debug overlay       | Checkbox (affects recordings)|
-| Record              | Toggle Recording             |
-
-Outputs:
-- `logs/` — JSON session logs + usage
-- `recordings/` — AVI videos (with optional overlay)
+If the game doesn’t fit General / Obby / Tycoon / Adventure / Combat, the model may return a `new_profile` object. That profile is saved to `custom_profiles.json` and merged into the dropdown on later runs.
 
 ---
 
-## Tips
+## Gemini API (optional)
 
-1. First run with **Dry-run ON**.
-2. Pick the profile that matches your game type.
-3. Keep the Roblox window large and visible.
-4. Give clear sub-goals.
-5. Watch the thought stream + usage estimate.
+```env
+PROVIDER=gemini
+GEMINI_API_KEY=your_ai_studio_key
+GEMINI_MODEL=gemini-2.0-flash
+```
+
+Key from [Google AI Studio](https://aistudio.google.com/apikey).  
+This uses the OpenAI-compatible Gemini endpoint — **not** the gemini.google.com chat UI.
 
 ---
 
-## Project Structure
+## Layout
 
 ```
-main.py          # Agent loop
-capture.py       # Window capture + coord mapping
-brain.py         # Vision model + prompt
-actions.py       # Mouse / keyboard
-dashboard.py     # Gradio UI
-profiles.py      # Game profiles
-overlay.py       # Debug click markers
-usage.py         # API usage estimates
-recorder.py      # Video recording
-config.py        # Settings
+main.py        adaptive loop
+brain.py       vision model + profile learning
+profiles.py    builtin + custom_profiles.json
+capture.py     window capture + coords
+actions.py     mouse/keyboard
+dashboard.py   Gradio UI
+overlay.py     debug markers
+usage.py       call/token estimates
 ```
 
 ---

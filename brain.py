@@ -1,25 +1,27 @@
 import requests
 import json
 import time
-from config import OPENROUTER_API_KEY, MODEL, BASE_URL
-from profiles import get_profile
+from config import API_KEY, MODEL, BASE_URL, PROVIDER
+from profiles import get_profile, save_learned_profile
 from usage import tracker
 
 BASE_SYSTEM_PROMPT = """You are an AI agent that plays Roblox games by looking at screenshots and controlling mouse + keyboard.
 
+The game world is DYNAMIC. Enemy positions, NPCs, loot, and UI change between steps.
+Always re-evaluate what you see NOW. Do not assume things are still where they were.
+
 You receive:
 1. High-level instructions from the human
-2. A screenshot of the current game view (this may be just the Roblox window)
+2. A screenshot of the current game view
 3. Recent history of your previous thoughts and actions
 4. Optional game-profile guidance
-
-Your job is to make steady progress toward the instructions.
 
 Respond with ONLY a valid JSON object in this exact format (no markdown, no extra text):
 
 {
-  "observation": "Brief description of what you see that matters right now",
-  "thought": "Your reasoning: what the goal is, what the best next step is, and why",
+  "observation": "What matters in THIS frame (positions, threats, UI)",
+  "thought": "Reasoning for the next action given the current frame",
+  "scene_stability": "stable" | "changing" | "combat",
   "action": {
     "type": "click" | "move" | "key" | "key_down" | "key_up" | "hold_key" | "type" | "scroll" | "wait" | "none",
     "x": 0,
@@ -28,22 +30,31 @@ Respond with ONLY a valid JSON object in this exact format (no markdown, no extr
     "text": "",
     "amount": 0,
     "seconds": 0.5
-  }
+  },
+  "new_profile": null
 }
 
-Action guide:
-- click / move: x and y are pixel coordinates in the screenshot you received (top-left is 0,0)
-- key: quick press (good for space, e, f, etc.)
-- hold_key: hold a key for `seconds` (best for walking: hold_key W for 0.8–1.5s)
-- key_down / key_up: for longer continuous movement if needed
-- wait: pause briefly when something is loading or you need to observe
-- none: do nothing this step
+scene_stability:
+- "stable" = menus, standing still, little movement
+- "changing" = exploration, moving world, mild activity
+- "combat" = fighting, dodging, fast threats
 
-Rules:
-- Prefer hold_key for movement instead of many tiny key presses.
-- Keep actions simple and reliable.
-- Never invent UI elements that are not clearly visible.
-- If stuck or unsure, use a short wait or none.
+new_profile (optional):
+If this game does not fit existing profiles and you have learned useful patterns,
+you MAY propose a new profile once in a while:
+{
+  "name": "ShortName",
+  "description": "One line",
+  "extra_prompt": "Guidance for future sessions of this game type",
+  "default_instructions": "Default user instruction for this profile"
+}
+Otherwise set "new_profile": null.
+
+Action guide:
+- click / move: coordinates are in the screenshot (top-left is 0,0)
+- hold_key: best for walking (e.g. W for 0.6–1.5s)
+- Prefer short reactive actions when scene_stability is "combat" or "changing"
+- Never invent UI that is not visible
 """
 
 
@@ -53,12 +64,13 @@ def ask_brain(
     history: list[str] | None = None,
     profile_name: str = "General",
 ) -> dict:
-    """Call the vision model and return a parsed action dict."""
-    if not OPENROUTER_API_KEY:
+    if not API_KEY:
         return {
             "observation": "No API key set",
-            "thought": "Please set OPENROUTER_API_KEY in your .env file",
+            "thought": f"Set {'GEMINI_API_KEY' if PROVIDER == 'gemini' else 'OPENROUTER_API_KEY'} in .env",
+            "scene_stability": "stable",
             "action": {"type": "none"},
+            "new_profile": None,
         }
 
     profile = get_profile(profile_name)
@@ -69,15 +81,16 @@ def ask_brain(
 
     history_text = ""
     if history:
-        history_text = "Recent history (oldest to newest):\n" + "\n".join(history[-6:]) + "\n\n"
+        history_text = "Recent history (oldest → newest):\n" + "\n".join(history[-8:]) + "\n\n"
 
     user_content = [
         {
             "type": "text",
             "text": (
                 f"{history_text}"
-                f"Current instructions from the human:\n{instructions}\n\n"
-                f"Look at the screenshot and decide the single best next action."
+                f"Current instructions:\n{instructions}\n\n"
+                f"Re-evaluate THIS screenshot. Things may have moved. "
+                f"Pick the single best next action."
             ),
         },
         {
@@ -92,16 +105,17 @@ def ask_brain(
     ]
 
     headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://github.com/999MadHatter/roblox-ai-agent",
-        "X-Title": "Roblox AI Agent",
     }
+    if PROVIDER == "openrouter":
+        headers["HTTP-Referer"] = "https://github.com/999MadHatter/roblox-ai-agent"
+        headers["X-Title"] = "Roblox AI Agent"
 
     payload = {
         "model": MODEL,
         "messages": messages,
-        "max_tokens": 700,
+        "max_tokens": 800,
         "temperature": 0.25,
     }
 
@@ -127,12 +141,24 @@ def ask_brain(
 
             result = json.loads(content)
 
-            if "action" not in result:
-                result["action"] = {"type": "none"}
-            if "thought" not in result:
-                result["thought"] = "No thought provided"
-            if "observation" not in result:
-                result["observation"] = ""
+            # Defaults
+            result.setdefault("action", {"type": "none"})
+            result.setdefault("thought", "No thought provided")
+            result.setdefault("observation", "")
+            result.setdefault("scene_stability", "changing")
+            result.setdefault("new_profile", None)
+
+            # Persist learned profile if proposed
+            np = result.get("new_profile")
+            if isinstance(np, dict) and np.get("name"):
+                ok = save_learned_profile(
+                    name=str(np.get("name", "")),
+                    description=str(np.get("description", "")),
+                    extra_prompt=str(np.get("extra_prompt", "")),
+                    default_instructions=str(np.get("default_instructions", "")),
+                )
+                if ok:
+                    result["thought"] += f" | [Saved new profile: {np.get('name')}]"
 
             tracker.record_success(had_image=True)
             return result
@@ -145,5 +171,7 @@ def ask_brain(
     return {
         "observation": "Model call failed after retries",
         "thought": "Could not get a valid response from the vision model",
+        "scene_stability": "stable",
         "action": {"type": "none"},
+        "new_profile": None,
     }

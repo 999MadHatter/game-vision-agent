@@ -12,7 +12,16 @@ from dashboard import create_dashboard, get_state, add_thought
 from recorder import SessionRecorder
 from overlay import draw_click_marker, draw_status_bar
 from usage import tracker
-from config import THINK_INTERVAL, MAX_HISTORY, EMERGENCY_STOP_KEY, MODEL
+from config import (
+    THINK_INTERVAL,
+    MAX_HISTORY,
+    EMERGENCY_STOP_KEY,
+    MODEL,
+    PROVIDER,
+    ADAPTIVE_MODE,
+    FAST_INTERVAL,
+    SLOW_INTERVAL,
+)
 
 agent_thread = None
 stop_event = threading.Event()
@@ -31,6 +40,17 @@ def on_press(key):
         pass
 
 
+def interval_for_stability(stability: str) -> float:
+    if not ADAPTIVE_MODE:
+        return THINK_INTERVAL
+    s = (stability or "changing").lower()
+    if s == "combat":
+        return FAST_INTERVAL
+    if s == "stable":
+        return SLOW_INTERVAL
+    return THINK_INTERVAL
+
+
 def save_session_log():
     if not session_log:
         return
@@ -39,6 +59,7 @@ def save_session_log():
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     path = log_dir / f"session_{timestamp}.json"
     payload = {
+        "provider": PROVIDER,
         "model": MODEL,
         "usage": tracker.as_dict(),
         "started": session_log[0]["time"] if session_log else None,
@@ -53,12 +74,14 @@ def save_session_log():
 def agent_loop():
     global history, session_log, current_inv_scale
     state = get_state()
-    print("[agent] Loop started")
+    print("[agent] Loop started (adaptive=%s)" % ADAPTIVE_MODE)
 
     while not stop_event.is_set() and state["running"]:
         if state["paused"]:
             time.sleep(0.25)
             continue
+
+        step_interval = THINK_INTERVAL
 
         try:
             frame, region = capture_screen()
@@ -73,16 +96,17 @@ def agent_loop():
             observation = result.get("observation", "")
             thought = result.get("thought", "")
             action = result.get("action", {"type": "none"})
+            stability = result.get("scene_stability", "changing")
             action_str = str(action)
 
             add_thought(
-                f"{thought}\n→ Action: {action_str}",
+                f"[{stability}] {thought}\n→ Action: {action_str}",
                 observation=observation,
                 action=action_str,
             )
 
             step_summary = (
-                f"Obs: {observation[:80]} | Thought: {thought[:100]} | "
+                f"[{stability}] Obs: {observation[:70]} | "
                 f"Action: {action.get('type')}"
             )
             history.append(step_summary)
@@ -93,23 +117,23 @@ def agent_loop():
                 "profile": profile_name,
                 "observation": observation,
                 "thought": thought,
+                "scene_stability": stability,
                 "action": action,
                 "region": region,
                 "dry_run": state.get("dry_run", False),
             })
 
-            # Debug overlay for recordings
+            # Overlay
             record_frame = frame
             if state.get("debug_overlay", True):
                 label = f"{action.get('type', 'none')}"
                 if action.get("type") in ("click", "move"):
-                    # Map model-image coords back into the captured frame
                     mx = int(action.get("x", 0) * inv_scale)
                     my = int(action.get("y", 0) * inv_scale)
                     record_frame = draw_click_marker(frame, mx, my, label=label)
                 record_frame = draw_status_bar(
                     record_frame,
-                    f"{profile_name} | {label} | steps={state.get('steps', 0)}",
+                    f"{profile_name} | {stability} | {label} | steps={state.get('steps', 0)}",
                 )
 
             if state["recording"]:
@@ -120,7 +144,6 @@ def agent_loop():
                 if recorder.recording:
                     recorder.stop()
 
-            # Execute
             if action.get("type") not in (None, "none"):
                 if state.get("dry_run", False):
                     print(f"[dry-run] Would execute: {action}")
@@ -130,11 +153,13 @@ def agent_loop():
 
                     perform_action(action, inv_scale=current_inv_scale, map_coords_fn=mapper)
 
+            step_interval = interval_for_stability(stability)
+
         except Exception as e:
             add_thought(f"Error in agent loop: {e}")
             time.sleep(1.0)
 
-        time.sleep(THINK_INTERVAL)
+        time.sleep(step_interval)
 
     release_all_keys()
     if recorder.recording:
@@ -166,10 +191,11 @@ if __name__ == "__main__":
     print("=" * 50)
     print("Roblox AI Agent")
     print("=" * 50)
+    print(f"Provider:       {PROVIDER}")
     print(f"Model:          {MODEL}")
+    print(f"Adaptive mode:  {ADAPTIVE_MODE}")
     print(f"Emergency stop: {EMERGENCY_STOP_KEY.upper()}")
-    print("Make sure Roblox is open and visible.")
-    print("Dashboard will open in your browser...")
+    print("Dashboard opening in browser...")
     print()
 
     listener = keyboard.Listener(on_press=on_press)
